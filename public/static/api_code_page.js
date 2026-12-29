@@ -29,9 +29,9 @@
     '2': 'Get Household Code'
   };
   const tutorialLinks = {
-    signin: ['/tutorial/signin', 'How to get a Sign-In Code'],
-    verification: ['/tutorial/verification', 'How to get a Verification Code'],
-    '2': ['/tutorial/household', 'How to get a Household Code']
+    signin: ['/tutorial/s', 'How to get a Sign-In Code'],
+    verification: ['/tutorial/v', 'How to get a Verification Code'],
+    '2': ['/tutorial/h', 'How to get a Household Code']
   };
   const typeMeta = {
     signin: ['4-DIGIT CODE', '⌁'],

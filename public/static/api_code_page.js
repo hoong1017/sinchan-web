@@ -170,6 +170,28 @@
   }
 
   restoreEmail();
+  // Credentials from an optional same-origin customer link are imported
+  // once, never submitted automatically, and removed from the address bar.
+  // No password is written to browser storage or to a query string.
+  const entryUrl = new URL(window.location.href);
+  const imported = entryUrl.hash ? new URLSearchParams(entryUrl.hash.slice(1)) : null;
+  if (imported && (imported.has('email') || imported.has('password'))) {
+    const importedEmail = imported.get('email') || '';
+    const importedPassword = imported.get('password') || '';
+    window.history.replaceState(window.history.state, '', entryUrl.pathname + entryUrl.search);
+    if (importedEmail.trim() && importedEmail.length <= 254 &&
+        importedPassword && importedPassword.length <= 1024) {
+      email.value = importedEmail;
+      password.value = importedPassword;
+      rememberEmail();
+      // Keep this live form open while viewing a tutorial. Do not pass
+      // credentials to the tutorial or its embedded third-party player.
+      if (tutorialLink) {
+        tutorialLink.target = '_blank';
+        tutorialLink.rel = 'noopener noreferrer';
+      }
+    }
+  }
   const initialKind = typeInput.value in tutorialLinks ? typeInput.value : 'verification';
   if (tutorialLink) tutorialLink.href = tutorialLinks[initialKind][0];
   if (guideTitle) guideTitle.textContent = tutorialLinks[initialKind][1];

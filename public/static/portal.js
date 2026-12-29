@@ -1,6 +1,34 @@
 (() => {
   'use strict';
 
+  // Read the optional customer link once. Keep the values only in this
+  // page's memory and remove them from the visible address immediately.
+  if (window.location.pathname === '/help') {
+    const url = new URL(window.location.href);
+    const details = new URLSearchParams(url.hash.slice(1));
+    if (details.has('email') || details.has('password')) {
+      const accountEmail = details.get('email') || '';
+      const accountPassword = details.get('password') || '';
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+      if (accountEmail.trim() && accountEmail.length <= 254 &&
+          accountPassword && accountPassword.length <= 1024) {
+        // Only the same-origin Code Center receives these values. Never
+        // append them to Telegram, YouTube, or any other external link.
+        document.querySelectorAll('a[href]').forEach(link => {
+          const destination = new URL(link.href, window.location.href);
+          if (destination.origin !== url.origin || destination.pathname !== '/get-code') return;
+          link.addEventListener('click', event => {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const target = new URL(link.href, window.location.href);
+            target.hash = new URLSearchParams({email: accountEmail, password: accountPassword}).toString();
+            window.location.assign(target.href);
+          });
+        });
+      }
+    }
+  }
+
   const modal = document.getElementById('welcome-modal');
   if (modal) {
     const poster = modal.querySelector('.welcome-poster');

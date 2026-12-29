@@ -613,7 +613,9 @@ def private_response(response):
     response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     # Only the two public video tutorial pages may load YouTube assets.
     # Keep the original restrictive policy for the account/code pages.
-    if request.endpoint == "tutorial" and (request.view_args or {}).get("kind") in ("signin", "verification"):
+
+    if request.endpoint == "tutorial" and (request.view_args or {}).get("kind") in ("signin", "verification", "s", "v"):
+
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Content-Security-Policy"] += "; img-src 'self' https://i.ytimg.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com"
     response.headers["X-Frame-Options"] = "DENY"

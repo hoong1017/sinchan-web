@@ -28,8 +28,11 @@ def community():
     return redirect("/telegram", code=302)
 
 
+@app.route("/tutorial/v", defaults={"kind": "verification"})
+@app.route("/tutorial/s", defaults={"kind": "signin"})
+@app.route("/tutorial/h", defaults={"kind": "household"})
 @app.route("/tutorial/<kind>")
-def tutorial(kind):
+def tutorial(kind)
     tutorials = {
         "signin": {
             "kind": "signin",

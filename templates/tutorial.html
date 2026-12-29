@@ -7,30 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>{{ tutorial.title }} | Sinchan Shop</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
-  <style>
-    .tutorial-player { margin-bottom: 22px; }
-    .tutorial-player-stage { width:100%; aspect-ratio:16/9; position:relative; overflow:hidden; background:#0d0b18; border:1px solid #574878; border-radius:14px; }
-    .tutorial-play-button { width:100%; height:100%; padding:18px; background:transparent; color:#f7f4ff; border:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; cursor:pointer; font:inherit; text-align:center; }
-    .tutorial-play-button .play-icon { width:60px; height:60px; font-size:22px; border-radius:18px; }
-    .tutorial-play-button b { font-size:clamp(15px,2vw,20px); }
-    .tutorial-play-button small { color:#b9aecf; font-size:12px; }
-    .tutorial-play-button:focus-visible { outline:3px solid #a78bfa; outline-offset:-5px; }
-    .tutorial-player-stage iframe { display:block; width:100%; height:100%; border:0; }
-    .tutorial-video-fallback { display:inline-block; color:var(--mint); font-size:12px; margin-top:8px; text-decoration:underline; }
-    .tutorial-player-stage .tutorial-thumbnail { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-    .tutorial-player-stage .tutorial-play-button { position:relative; isolation:isolate; overflow:hidden; }
-    .tutorial-play-button:before { content:""; position:absolute; inset:0; background:linear-gradient(transparent 15%,#0d0b18b8 85%); z-index:1; }
-    .tutorial-play-button > :not(.tutorial-thumbnail) { position:relative; z-index:2; }
-    .tutorial-play-button .play-icon { background:#e50914; color:#fff; box-shadow:0 3px 16px #0008; }
-    .tutorial-play-button small { color:#fff; }
-    .tutorial-play-button b { text-shadow:0 2px 5px #000; }
-    .tutorial-picture { display:block; min-width:0; margin:0 0 12px; }
-    .tutorial-picture .tutorial-image { width:100%; max-height:none; height:auto; margin:0; }
-    .tutorial-picture a { display:block; border-radius:15px; }
-    .tutorial-picture a:focus-visible { outline:3px solid #a78bfa; }
-    .tutorial-picture .picture-caption { display:block; color:var(--mint); font-size:12px; margin-top:5px; text-decoration:underline; }
-    @media(min-width:760px){.tutorial-card .tutorial-picture{grid-column:1;grid-row:1 / 3;margin:0;align-self:start}}
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tutorial-display-v2.css') }}">
 </head>
 <body>
   <header class="site-header">
@@ -46,14 +23,24 @@
         <a href="{{ url_for('static', filename=tutorial.image) }}" target="_blank" rel="noopener" aria-label="Open full-size Household guide">
           <img class="tutorial-image" src="{{ url_for('static', filename=tutorial.image) }}" decoding="async" width="1337" height="1176" alt="Sinchan Shop Household Issue Guide">
         </a>
-        <a class="picture-caption" href="{{ url_for('static', filename=tutorial.image) }}" target="_blank" rel="noopener">Tekan gambar untuk besarkan ↗</a>
+        <a class="picture-caption" href="{{ url_for('static', filename=tutorial.image) }}" target="_blank" rel="noopener">Tekan gambar untuk besarkan ⤢</a>
+        <dialog class="guide-lightbox" id="guide-lightbox" aria-labelledby="guide-lightbox-title">
+          <div class="guide-lightbox-toolbar">
+            <strong id="guide-lightbox-title">Household Guide</strong>
+            <div class="guide-lightbox-controls">
+              <button type="button" class="guide-zoom" aria-pressed="false">Zoom +</button>
+              <button type="button" class="guide-close" aria-label="Close guide" autofocus>×</button>
+            </div>
+          </div>
+          <div class="guide-lightbox-view"><img class="guide-lightbox-image" alt="Sinchan Shop Household Issue Guide"></div>
+        </dialog>
       </div>
       {% endif %}
       {% if tutorial.video_url %}
       <div class="tutorial-player">
         <div class="tutorial-player-stage">
           <button class="tutorial-play-button" type="button" data-youtube-url="{{ tutorial.video_url }}">
-            <img class="tutorial-thumbnail" src="https://i.ytimg.com/vi/{{ tutorial.video_id }}/hqdefault.jpg" decoding="async" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none'">
+            <img class="tutorial-thumbnail" src="https://i.ytimg.com/vi/{{ tutorial.video_id }}/hqdefault.jpg" decoding="async" alt="" referrerpolicy="no-referrer">
             <span class="play-icon" aria-hidden="true">▶</span>
             <b>Watch video tutorial</b>
             <small>Click to play here</small>
@@ -62,33 +49,14 @@
         <a class="tutorial-video-fallback" href="{{ tutorial.video_url }}" target="_blank" rel="noopener">Can't play the video? Open on YouTube ↗</a>
       </div>
       {% endif %}
+      <div class="tutorial-instructions">
       <div class="steps-heading"><span class="eyebrow">FOLLOW THESE STEPS</span><h2>Step-by-step instructions</h2></div>
       <ol class="tutorial-steps">{% for step in tutorial.steps %}<li><span class="step-number">{{ loop.index }}</span><p>{{ step }}</p></li>{% endfor %}</ol>
+      </div>
       <div class="tutorial-actions"><a class="button button-primary" href="{{ tutorial.code_url }}">{{ tutorial.code_label }} <span aria-hidden="true">→</span></a><a class="button button-ghost" href="/help">Back to Dashboard</a></div>
     </section>
     <footer class="site-footer"><span>© Sinchan Shop</span><span>Customer Hub <i>•</i> Help <i>•</i> Support</span></footer>
   </main>
-  <script>
-    document.querySelectorAll('.tutorial-play-button').forEach(function (button) {
-      button.addEventListener('click', function () {
-        let url;
-        try { url = new URL(button.dataset.youtubeUrl); } catch (_) { return; }
-        let id = '';
-        if (url.protocol === 'https:' && url.hostname === 'youtu.be') id = url.pathname.slice(1);
-        if (url.protocol === 'https:' && ['www.youtube.com','youtube.com','m.youtube.com'].includes(url.hostname)) {
-          id = url.pathname === '/watch' ? url.searchParams.get('v') : (url.pathname.match(/^\/(?:embed|shorts)\/([A-Za-z0-9_-]+)$/) || [])[1];
-        }
-        if (!/^[A-Za-z0-9_-]{11}$/.test(id || '')) return;
-        const player = document.createElement('iframe');
-        player.title = 'Video tutorial';
-        player.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1';
-        player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-        player.allowFullscreen = true;
-        player.referrerPolicy = 'strict-origin-when-cross-origin';
-        button.replaceWith(player);
-        player.focus();
-      });
-    });
-  </script>
+  <script src="{{ url_for('static', filename='tutorial-display-v2.js') }}" defer></script>
 </body>
 </html>

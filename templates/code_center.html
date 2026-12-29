@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Code Center | Sinchan Shop</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
-  <script src="{{ url_for('static', filename='api_code_page.js', v='autofill1') }}" defer></script>
+  <script src="{{ url_for('static', filename='api_code_page.js', v='autofill2') }}" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -53,7 +53,7 @@
           {% if codes %}<div class="result" role="status" aria-label="Retrieved result">{% for code in codes %}<div class="code">{{ code }}</div><button class="copy" type="button" data-copy="{{ code }}">Copy Code</button>{% endfor %}</div>{% endif %}
         </div>
 
-        <div class="guide-callout"><div><span class="guide-kicker">NEED HELP?</span><b id="guide-title">How to get a Verification Code</b><small>Follow the step-by-step guide before requesting a code.</small></div><a id="tutorial-link" class="button button-secondary" href="/tutorial/verification">View Tutorial <span aria-hidden="true">↗</span></a></div>
+        <div class="guide-callout"><div><span class="guide-kicker">NEED HELP?</span><b id="guide-title">How to get a Verification Code</b><small>Follow the step-by-step guide before requesting a code.</small></div><a id="tutorial-link" class="button button-secondary" href="/tutorial/v"">View Tutorial <span aria-hidden="true">↗</span></a></div>
       </div>
       <p class="code-footnote">Only use account details you are authorized to access. Your password is kept in this page's memory and is not saved in browser storage.</p>
     </section>

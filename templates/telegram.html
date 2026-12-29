@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#100d1d">
+  <meta name="description" content="Join Sinchan Shop on Telegram for Private Profile offers and customer support.">
+  <title>Telegram | Sinchan Shop</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+  <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/help" aria-label="Sinchan Shop home"><span class="brand-mark">S</span><span>SINCHAN <b>SHOP</b><small>CUSTOMER PORTAL</small></span></a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="/help">Home</a>
+      <a href="/get-code?type=verification">Get a Code</a>
+      <a class="active" href="/telegram">Telegram</a>
+    </nav>
+  </header>
+
+  <main class="shell telegram-shell">
+    <a class="back-link" href="/help">← Back to Home</a>
+    <section class="telegram-heading">
+      <span class="eyebrow"><i></i> SINCHAN SHOP COMMUNITY</span>
+      <h1>Join <em>Telegram</em></h1>
+      <p>Follow the simple steps below to join our Telegram channel or contact support.</p>
+    </section>
+
+    <section class="telegram-main-card" id="community">
+      <h2>📱 Join Telegram</h2>
+      <p class="telegram-malay">🔥 Untuk dapatkan Private Profile (No Screen Limit), sila join Telegram.</p>
+
+      <button class="button telegram-copy" id="copy-telegram" type="button">📋 Copy Telegram Link</button>
+      <a class="telegram-linkbox" href="https://t.me/sinchan_shop" target="_blank" rel="noopener">https://t.me/sinchan_shop</a>
+
+      <a class="telegram-qr-link" href="https://t.me/sinchan_shop" target="_blank" rel="noopener" aria-label="Open Sinchan Shop Telegram">
+        <img src="{{ url_for('static', filename='assets/telegram_qr.png') }}" alt="Sinchan Shop Telegram QR code for @SINCHAN_SHOP" width="948" height="1135" loading="lazy" decoding="async">
+      </a>
+      <p class="telegram-warning">⚠️ Tak dapat buka Telegram? Sila guna browser lain.</p>
+      <a class="button telegram-join" href="https://t.me/sinchan_shop" target="_blank" rel="noopener">🚀 Join Telegram</a>
+      <p class="telegram-support">Need help? <a href="https://t.me/mantapnet" target="_blank" rel="noopener">Contact Support @mantapnet ↗</a></p>
+    </section>
+
+    <section class="telegram-profile-card">
+      <div class="telegram-profile-copy">
+        <span class="eyebrow">PROFILE OPTIONS</span>
+        <h2>Shared vs Private Profile</h2>
+        <p>Compare the two profile options before choosing. A Private Profile gives you your own space and profile controls.</p>
+        <a class="button button-secondary" href="https://t.me/sinchan_shop" target="_blank" rel="noopener">Get Private Profile <span aria-hidden="true">↗</span></a>
+      </div>
+      <img src="{{ url_for('static', filename='assets/profile_compare.webp') }}" alt="Shared versus Private Netflix profile comparison" width="1024" height="1536" loading="lazy" decoding="async">
+    </section>
+
+    <footer class="site-footer"><span>© Sinchan Shop</span><span><a href="/help">Home</a> <i>•</i> <a href="/get-code?type=verification">Get a Code</a></span></footer>
+  </main>
+</body>
+</html>

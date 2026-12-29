@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#100d1d">
+  <meta name="description" content="Sinchan Shop customer portal. Get your Netflix codes or join our Telegram community.">
+  <title>Sinchan Shop | Customer Portal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+  <script src="{{ url_for('static', filename='portal.js') }}" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/help" aria-label="Sinchan Shop home"><span class="brand-mark">S</span><span>SINCHAN <b>SHOP</b><small>CUSTOMER PORTAL</small></span></a>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a class="active" href="/help">Home</a>
+      <a href="/get-code?type=verification">Get a Code</a>
+      <a href="/telegram">Telegram</a>
+    </nav>
+  </header>
+
+  <main class="shell dashboard-shell">
+    <section class="shop-banner" aria-label="Netflix Private Profile promotion">
+      <h1 class="banner-sr-only">Sinchan Shop — Netflix Private Profile</h1>
+      <a class="shop-banner-link" href="/telegram" aria-label="Buy Now — open the Telegram page">
+        <picture>
+          <source media="(max-width: 600px)" srcset="{{ url_for('static', filename='assets/private-banner-900.webp') }}">
+          <img class="shop-banner-image" src="{{ url_for('static', filename='assets/private-banner-1800.webp') }}" width="1800" height="600" alt="Netflix Private Profile — RM15.90 per month. Buy Now." fetchpriority="high" decoding="async">
+        </picture>
+        <span class="shop-banner-mobile-cta" aria-hidden="true">BUY NOW <span>→</span></span>
+      </a>
+    </section>
+
+    <section class="action-grid" aria-label="Main services">
+      <article class="action-card code-action">
+        <div class="action-icon" aria-hidden="true">⌘</div>
+        <span class="service-tag">SELF SERVICE</span>
+        <h2>Get an Account Code</h2>
+        <p>Choose the code you need. Click the button below.</p>
+        <div class="action-chips"><span>Verification</span><span>Sign-In</span><span>Household</span></div>
+        <a class="button button-primary full-button" href="/get-code?type=verification">Open Code Center <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="action-card telegram-action">
+        <div class="action-icon" aria-hidden="true">✈</div>
+        <span class="service-tag">PURCHASE &amp; SUPPORT</span>
+        <h2>Buy Now / Join Telegram</h2>
+        <p>Want a Private Profile or need help? Visit our Telegram page to scan the QR code or open the channel.</p>
+        <a class="button button-secondary full-button" href="/telegram">Open Telegram Page <span aria-hidden="true">↗</span></a>
+      </article>
+    </section>
+
+    <section class="how-strip" aria-label="How to use the portal">
+      <div><span class="eyebrow">HOW IT WORKS</span><h2>Three easy steps</h2></div>
+      <ol>
+        <li><span>1</span><p><b>Choose</b><small>Select the code you need.</small></p></li>
+        <li><span>2</span><p><b>Follow</b><small>Open the simple tutorial.</small></p></li>
+        <li><span>3</span><p><b>Get your code</b><small>Enter your account details.</small></p></li>
+      </ol>
+    </section>
+
+    <footer class="site-footer"><span>© Sinchan Shop</span><span><a href="/get-code?type=verification">Get a Code</a> <i>•</i> <a href="/telegram">Telegram &amp; Support</a></span></footer>
+  </main>
+
+  <div class="welcome-modal" id="welcome-modal" hidden aria-hidden="true">
+    <div class="welcome-modal-backdrop" data-close-modal></div>
+    <section class="welcome-dialog" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <button class="modal-x" type="button" aria-label="Close promotion" data-close-modal>×</button>
+      <img class="welcome-poster" data-src="{{ url_for('static', filename='assets/popup_poster.webp') }}?v=3" alt="Sinchan Shop Netflix Premium offer" width="1000" height="1000">
+      <h2 id="welcome-title">SINCHAN PREMIUM SHOP</h2>
+      <p class="popup-desc">NETFLIX PREMIUM 4K Ultra HD Quality.</p>
+      <div class="popup-benefits">✓ PREMIUM STABLE ACCOUNT<br>✓ PRIVATE SLOT<br>✓ 1 USER / 1 PROFILE<br>✓ NO SCREEN LIMIT</div>
+      <a class="button button-secondary full-button" href="/telegram">Join Telegram <span aria-hidden="true">↗</span></a>
+      <button class="button button-ghost full-button modal-cancel" type="button" data-close-modal>Cancel</button>
+    </section>
+  </div>
+</body>
+</html>

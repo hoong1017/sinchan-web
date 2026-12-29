@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#100d1d">
+  <meta name="robots" content="noindex,nofollow">
+  <title>{{ tutorial.title }} | Sinchan Shop</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='portal.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/help" aria-label="Sinchan Shop home"><span class="brand-mark">S</span><span>SINCHAN <b>SHOP</b><small>CUSTOMER HUB</small></span></a>
+    <nav class="main-nav" aria-label="Main navigation"><a href="/help">Home</a><a class="active" href="{{ tutorial.code_url }}">Code Center</a><a href="/help#community">Community</a></nav>
+  </header>
+  <main class="shell tutorial-shell">
+    <a class="back-link" href="{{ tutorial.code_url }}">← Back to {{ tutorial.code_label }}</a>
+    <section class="tutorial-heading"><span class="eyebrow">{{ tutorial.eyebrow }}</span><h1>{{ tutorial.title }}</h1><p>{{ tutorial.description }}</p></section>
+    <section class="tutorial-card">
+      {% if tutorial.image %}<img class="tutorial-image" src="{{ url_for('static', filename=tutorial.image) }}" alt="Sign-in tutorial steps">{% endif %}
+      {% if tutorial.video_url %}<a class="video-link" href="{{ tutorial.video_url }}" target="_blank" rel="noopener"><span class="play-icon">▶</span><span><b>Watch video tutorial</b><small>Opens the tutorial in a new tab</small></span><span class="video-arrow">↗</span></a>{% endif %}
+      <div class="steps-heading"><span class="eyebrow">FOLLOW THESE STEPS</span><h2>Step-by-step instructions</h2></div>
+      <ol class="tutorial-steps">{% for step in tutorial.steps %}<li><span class="step-number">{{ loop.index }}</span><p>{{ step }}</p></li>{% endfor %}</ol>
+      <div class="tutorial-actions"><a class="button button-primary" href="{{ tutorial.code_url }}">{{ tutorial.code_label }} <span aria-hidden="true">→</span></a><a class="button button-ghost" href="/help">Back to Dashboard</a></div>
+    </section>
+    <footer class="site-footer"><span>© Sinchan Shop</span><span>Customer Hub <i>•</i> Help <i>•</i> Support</span></footer>
+  </main>
+</body>
+</html>

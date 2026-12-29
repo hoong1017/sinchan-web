@@ -53,7 +53,10 @@ class UISourceTests(unittest.TestCase):
         app = (ROOT / "app.py").read_text(encoding="utf-8")
         for route in ("signin", "verification", "household"):
             self.assertIn('"' + route + '"', app)
-        self.assertIn("assets/tutorial.webp", app)
+        self.assertIn("assets/household-guide.webp", app)
+        self.assertIn("N11CdhpSPVI", app)
+        self.assertIn("tm2U_4KqJe4", app)
+        self.assertIn("i.ytimg.com/vi/", template)
 
     def test_password_is_not_stored_in_web_storage(self):
         js = (ROOT / "public" / "static" / "api_code_page.js").read_text(encoding="utf-8")

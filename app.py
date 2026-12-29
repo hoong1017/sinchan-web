@@ -31,50 +31,53 @@ def tutorial(kind):
             "eyebrow": "SIGN-IN CODE GUIDE",
             "title": "How to get your Sign-In Code",
             "description": "Follow these steps in Netflix, then return to Code Center to retrieve the 4-digit code.",
-            "video_url": None,
-            "image": "assets/tutorial.webp",
+            "video_url": "https://www.youtube.com/watch?v=N11CdhpSPVI",
+            "image": None,
             "steps": [
-                "On the Netflix sign-in screen, enter the account email and click Continue.",
-                "When Netflix says it sent a code to your email, click Get Help.",
-                "Choose Use password instead if that option appears.",
-                "Return to Code Center, choose Sign-In Code, enter the account email and password, then click Get Latest Code.",
+                "Tekan Use a Sign in code / Guna kod daftar masuk kat Netflix.",
+                "Tekan Send Code.",
+                "Masuk Sinchan.",
+                "Tekan Get Sign In Code.",
+                "Masukkan email dan password, kemudian ambik code yang keluar."
             ],
             "code_url": "/get-code?type=signin",
             "code_label": "Open Sign-In Code",
+            "video_id": "N11CdhpSPVI"
         },
         "verification": {
             "kind": "verification",
             "eyebrow": "VERIFICATION CODE GUIDE",
             "title": "How to get your Verification Code",
             "description": "Request the verification email from Netflix first, then retrieve the latest 6-digit code here.",
-            "video_url": "https://youtu.be/-lOwq5io6fs",
+            "video_url": "https://www.youtube.com/watch?v=tm2U_4KqJe4",
             "image": None,
             "steps": [
-                "On Netflix, choose the option to send an email verification code.",
-                "Keep the Netflix page open while the email is being sent.",
-                "Open Code Center and select Verification Code.",
-                "Enter the account email and password, then click Get Latest Code. The page will only display a valid 6-digit Verification Code.",
+                "Tekan Email a code dalam Netflix.",
+                "Masuk Sinchan.",
+                "Tekan Get Verification Code.",
+                "Masukkan email dan password, kemudian ambik code yang keluar."
             ],
             "code_url": "/get-code?type=verification",
             "code_label": "Open Verification Code",
+            "video_id": "tm2U_4KqJe4"
         },
         "household": {
             "kind": "household",
             "eyebrow": "HOUSEHOLD CODE GUIDE",
             "title": "How to get your Household Code",
             "description": "Start the household verification process on Netflix before requesting the code.",
-            "video_url": "https://youtu.be/C3di7jPAqjk",
-            "image": None,
+            "video_url": None,
+            "image": "assets/household-guide.webp",
             "steps": [
-                "Open Netflix and start the Household verification process.",
-                "Choose the option to send the household email or verification link.",
-                "Open Code Center and select Household Code.",
+                "Tekan Send Email dalam Netflix (RUJUK GAMBAR TEPI).",
+                "Masuk Sinchan.",
                 "Enter the account email and password, then click Get Latest Code.",
-                "Use the returned code on the Netflix screen before the request expires.",
+                "Tunggu sebentar, kemudian ambik code yang keluar."
             ],
             "code_url": "/get-code?type=2",
             "code_label": "Open Household Code",
-        },
+            "video_id": None
+        }
     }
     data = tutorials.get(kind)
     if not data:

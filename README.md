@@ -75,3 +75,7 @@ node tests/test_wait_cancel.cjs
 ```
 
 Tests use mocked provider responses and do not call the live upstream service.
+
+
+## Tutorial update
+Sign-in and Verification use the supplied YouTube video IDs and thumbnails; the iframe is created only after Play is clicked. Household uses `public/static/assets/household-guide.webp` and links to the full-size image. Tutorial steps use the supplied customer instructions. No code-lookup backend changes.

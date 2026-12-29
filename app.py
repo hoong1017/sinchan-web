@@ -41,7 +41,7 @@ def tutorial(kind):
             "steps": [
                 "Tekan Use a Sign in code / Guna kod daftar masuk kat Netflix.",
                 "Tekan Send Code.",
-                "Masuk Sinchan.",
+                "Masuk Sign-In Code Website.",
                 "Tekan Get Sign In Code.",
                 "Masukkan email dan password, kemudian ambik code yang keluar."
             ],
@@ -58,7 +58,7 @@ def tutorial(kind):
             "image": None,
             "steps": [
                 "Tekan Email a code dalam Netflix.",
-                "Masuk Sinchan.",
+                "Masuk Verification Code Website.",
                 "Tekan Get Verification Code.",
                 "Masukkan email dan password, kemudian ambik code yang keluar."
             ],

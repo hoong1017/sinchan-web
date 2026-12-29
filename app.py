@@ -13,6 +13,11 @@ def dashboard():
     return render_template("dashboard.html")
 
 
+@app.route("/pass")
+def password_guide():
+    return render_template("password_guide.html")
+
+
 @app.route("/telegram")
 def telegram():
     return render_template("telegram.html")

@@ -49,3 +49,12 @@ body.guide-modal-open { overflow:hidden; }
 @media (max-width:759px) {
   .tutorial-card .tutorial-player,.tutorial-card .tutorial-picture { margin:0 0 12px; }
 }
+
+.tutorial-card .tutorial-actions {
+    justify-content: center;
+}
+
+.tutorial-card .tutorial-actions .button {
+    min-width: 240px;
+    flex: 0 1 auto;
+}

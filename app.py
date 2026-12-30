@@ -47,7 +47,7 @@ def tutorial(kind):
                 "Masukkan email dan password, kemudian ambik code yang keluar."
             ],
             "code_url": "/get-code?type=signin",
-            "code_label": "Open Sign-In Code",
+            "code_label": "Get Sign-In Code",
             "video_id": "N11CdhpSPVI"
         },
         "verification": {
@@ -64,7 +64,7 @@ def tutorial(kind):
                 "Masukkan email dan password, kemudian ambik code yang keluar."
             ],
             "code_url": "/get-code?type=verification",
-            "code_label": "Open Verification Code",
+            "code_label": "Get Verification Code",
             "video_id": "tm2U_4KqJe4"
         },
         "household": {
@@ -81,7 +81,7 @@ def tutorial(kind):
                 "Tunggu sebentar, kemudian ambik code yang keluar."
             ],
             "code_url": "/get-code?type=2",
-            "code_label": "Open Household Code",
+            "code_label": "Get Household Code",
             "video_id": None
         }
     }

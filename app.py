@@ -42,7 +42,7 @@ def tutorial(kind):
             "steps": [
                 "Tekan Use a Sign in code / Guna kod daftar masuk kat Netflix.",
                 "Tekan Send Code.",
-                "Masuk Sign-In Code Website.",
+                "Masuk Sign-In Code Website (Tekan Button Bawah).",
                 "Tekan Get Sign In Code.",
                 "Masukkan email dan password, kemudian ambik code yang keluar."
             ],
@@ -59,7 +59,7 @@ def tutorial(kind):
             "image": None,
             "steps": [
                 "Tekan Email a code dalam Netflix.",
-                "Masuk Verification Code Website.",
+                "Masuk Verification Code Website (Tekan Button Bawah).",
                 "Tekan Get Verification Code.",
                 "Masukkan email dan password, kemudian ambik code yang keluar."
             ],
@@ -76,7 +76,7 @@ def tutorial(kind):
             "image": "assets/household-guide.webp",
             "steps": [
                 "Tekan Send Email dalam Netflix (RUJUK GAMBAR TEPI).",
-                "Masuk Sinchan.",
+                "Masuk Household Web (Tekan Button Bawah).",
                 "Enter the account email and password, then click Get Latest Code.",
                 "Tunggu sebentar, kemudian ambik code yang keluar."
             ],

@@ -53,7 +53,7 @@
       <div class="steps-heading"><span class="eyebrow">FOLLOW THESE STEPS</span><h2>Step-by-step instructions</h2></div>
       <ol class="tutorial-steps">{% for step in tutorial.steps %}<li><span class="step-number">{{ loop.index }}</span><p>{{ step }}</p></li>{% endfor %}</ol>
       </div>
-      <div class="tutorial-actions"><a class="button button-primary" href="{{ tutorial.code_url }}">{{ tutorial.code_label }} <span aria-hidden="true">→</span></a><a class="button button-ghost" href="/help">Back to Dashboard</a></div>
+      <div class="tutorial-actions"><a class="button button-primary" href="{{ tutorial.code_url }}">{{ tutorial.code_label }} <span aria-hidden="true">→</span></a></div>
     </section>
     <footer class="site-footer"><span>© Sinchan Shop</span><span>Customer Hub <i>•</i> Help <i>•</i> Support</span></footer>
   </main>

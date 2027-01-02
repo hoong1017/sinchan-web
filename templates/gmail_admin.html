@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Gmail Management — Sinchan</title>
-  <link rel="stylesheet" href="/static/gmail_admin.css?v=multi1">
+  <link rel="stylesheet" href="/static/gmail_admin.css?v=admin-tabs-v7">
   <!-- External script is required by this site's script-src 'self' CSP. -->
-  <script defer src="/static/gmail_admin_browser_v4.js?v=netflixpass-v6"></script>
+  <script defer src="/static/gmail_admin_browser_v5.js?v=password-view-v7"></script>
 </head>
 <body>
 <main class="wrap">
@@ -38,6 +38,15 @@
     <section class="panel"><small>Connected</small><strong>{{ accounts|selectattr('status','equalto','connected')|list|length }}</strong></section>
   </div>
 
+  <nav class="admin-tabs" role="tablist" aria-label="Gmail Management pages">
+    <button type="button" class="admin-tab is-active" role="tab" aria-selected="true" data-admin-tab="accounts">Gmail accounts</button>
+    <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="aliases">Aliases & passwords</button>
+    <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="create">Create & edit</button>
+    <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="mail">Read emails</button>
+  </nav>
+  <p class="muted admin-password-note">Passwords are visible to this authorized administrator only. Use <strong>Hide passwords</strong> in Aliases if anyone can see your screen. Existing V6 hashes need one password reset before they can be displayed.</p>
+
+  <div data-admin-panel="accounts">
   <section class="panel" id="accounts-panel">
     <div class="section-heading">
       <div><h2>Gmail accounts</h2><p>Click an account to manage only its aliases.</p></div>
@@ -51,6 +60,7 @@
           <span class="account-content">
             <strong>{{ a.email }}</strong>
             <span class="account-subline"><span class="status {{ 'ok' if a.status=='connected' else 'warn' }}">{{ a.status }}</span><span class="alias-count" data-alias-count-for="{{ a.id }}">Loading aliases…</span></span>
+            <span class="account-netflix-line">Netflix password: <strong class="main-netflix-password js-password" data-main-netflix-password="{{ a.id }}">{% if a.netflix_password_status == 'stored' %}{{ a.netflix_password_display }}{% elif a.netflix_password_status == 'reset_required' %}Not viewable — reset password{% else %}Not set{% endif %}</strong></span>
           </span>
           <span class="account-chevron" aria-hidden="true">›</span>
         </button>
@@ -67,6 +77,8 @@
     </div>
   </section>
 
+  </div>
+  <div data-admin-panel="aliases" hidden>
   <section class="panel" id="alias-panel">
     <div class="section-heading alias-section-top">
       <div>
@@ -98,6 +110,7 @@
             <div id="alias-selected-inputs"></div>
             <button type="submit" class="small ghost danger" id="delete-selected" disabled>Delete selected (<span id="selected-count">0</span>)</button>
           </form>
+          <button type="button" class="small ghost" id="toggle-password-visibility">Hide passwords</button>
           <button type="button" class="small ghost" id="export-alias">Export CSV</button>
           <button type="button" class="small ghost" id="close-alias-browser">Hide</button>
         </div>
@@ -110,6 +123,7 @@
             <th>Alias address</th>
             <th>Parent Gmail</th>
             <th>Label</th>
+            <th>Netflix password</th>
             <th>Action</th>
           </tr></thead>
           <tbody id="alias-results"><tr><td colspan="5" class="muted">Choose a Gmail or click Show All Aliases.</td></tr></tbody>
@@ -125,7 +139,8 @@
     </div>
   </section>
 
-  <div class="columns">
+  </div>
+  <div class="columns" data-admin-panel="create" hidden>
     <section class="panel">
       <h2>Generate aliases</h2>
       <p>Unique random 5-digit numbers, e.g. <b>example+58291@gmail.com</b>. Each new alias gets the password entered below.</p>
@@ -141,7 +156,7 @@
           <input type="number" name="count" min="1" max="200" value="100" required>
         </label>
         <label>Netflix Password (preset, editable)
-          <input type="password" name="netflix_password" value="loba123" required maxlength="128" autocomplete="off">
+          <input type="text" name="netflix_password" value="loba123" required maxlength="128" autocomplete="off">
         </label>
         <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Generate random aliases</button>
       </form>
@@ -162,7 +177,7 @@
           <input name="alias_tag" placeholder="netflix01 or +netflix01" maxlength="100" required>
         </label>
         <label>Netflix Password (preset, editable)
-          <input type="password" name="netflix_password" value="loba123" maxlength="128" autocomplete="off" required>
+          <input type="text" name="netflix_password" value="loba123" maxlength="128" autocomplete="off" required>
         </label>
         <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Add manual alias</button>
       </form>
@@ -179,12 +194,14 @@
           </select>
         </label>
         <label>Netflix Password (preset, editable)
-          <input type="password" name="netflix_password" value="loba123" maxlength="128" autocomplete="off" required>
+          <input type="text" name="netflix_password" value="loba123" maxlength="128" autocomplete="off" required>
         </label>
         <label class="batch-overwrite-row"><input type="checkbox" name="overwrite_existing" value="1"> Replace passwords already set on other aliases</label>
         <button type="submit" class="ghost" {% if not accounts %}disabled{% endif %}>Apply password to existing aliases</button>
       </form>
     </section>
+  </div>
+  <div data-admin-panel="mail" hidden>
     <section class="panel">
       <h2>Read Netflix emails</h2>
       <p>Admin email search does not require a Netflix password. In the customer Code Center, the usual Email + Password fields use the verifier set here for that exact main Gmail or +alias. Verification, Sign-in and Household are supported.</p>
@@ -210,8 +227,6 @@
       </form>
       <div id="search-result" aria-live="polite"></div>
     </section>
-  </div>
-
   <section class="panel mail-reader" id="mail-reader" hidden>
     <div class="section-heading">
       <div>
@@ -241,6 +256,8 @@
     </div>
   </section>
 
+  </div>
+
   <dialog id="edit-netflix-dialog" class="netflix-modal">
     <form method="post" action="/admin/gmail/netflix-password" class="fields" id="edit-netflix-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -249,9 +266,9 @@
       <h2>Set Netflix Password</h2>
       <p id="edit-netflix-address" class="muted"></p>
       <label>Netflix Password (preset, editable)
-        <input type="password" id="edit-netflix-password" name="netflix_password" value="loba123" maxlength="128" required autocomplete="off">
+        <input type="text" id="edit-netflix-password" name="netflix_password" value="loba123" maxlength="128" required autocomplete="off">
       </label>
-      <p class="muted">This updates the verifier for this exact email. Passwords are not displayed again after saving.</p>
+      <p class="muted">Visible while typing. After saving, the password is encrypted for admin display and separately hashed for customer access.</p>
       <div class="netflix-modal-actions">
         <button type="button" class="ghost" id="close-netflix-dialog">Cancel</button>
         <button type="submit" class="primary">Save Password</button>
@@ -259,7 +276,7 @@
     </form>
   </dialog>
 
-  <footer>Admin access only · Mailbox tokens kept server-side · Netflix password verifiers stored as salted hashes</footer>
+  <footer>Admin access only · Netflix passwords encrypted for admin viewing, and salted verifiers used for customer access</footer>
 </main>
 </body>
 </html>

@@ -74,10 +74,8 @@
         </form>
         <button type="button" class="small ghost" data-edit-netflix
           data-account-id="{{ a.id }}" data-recipient="{{ a.email }}">Set Netflix Password</button>
-        <form method="post" action="/admin/gmail/reconnect/{{ a.id }}" class="account-reconnect">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="small ghost" type="submit">Reconnect</button>
-        </form>
+        <a class="small ghost btnlink account-reconnect"
+           href="{{ url_for('gmail_manager.reconnect', account_id=a.id) }}">Reconnect</a>
         <button type="button" class="small ghost danger" data-delete-gmail
           data-account-id="{{ a.id }}" data-account-email="{{ a.email }}"
           aria-label="Remove Gmail {{ a.email }} from this manager">Delete</button>

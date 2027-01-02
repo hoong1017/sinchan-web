@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Gmail Management — Sinchan</title>
-  <link rel="stylesheet" href="/static/gmail_admin.css?v=admin-accounts-v8">
+  <link rel="stylesheet" href="/static/gmail_admin.css?v=admin-v9">
   <!-- External script is required by this site's script-src 'self' CSP. -->
-  <script defer src="/static/gmail_admin_browser_v6.js?v=mail-select-v8"></script>
+  <script defer src="/static/gmail_admin_browser_v7.js?v=admin-v9"></script>
 </head>
 <body>
 <main class="wrap">
@@ -65,6 +65,13 @@
           </span>
           <span class="account-chevron" aria-hidden="true">›</span>
         </button>
+        <form method="post" action="/admin/gmail/aliases" class="account-quick-generate" title="Generate one random 5-digit alias under {{ a.email }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="account_id" value="{{ a.id }}">
+          <input type="hidden" name="count" value="1">
+          <input type="hidden" name="netflix_password" value="loba123">
+          <button type="submit" class="small ghost account-quick-button">+1 Alias</button>
+        </form>
         <button type="button" class="small ghost" data-edit-netflix
           data-account-id="{{ a.id }}" data-recipient="{{ a.email }}">Set Netflix Password</button>
         <form method="post" action="/admin/gmail/reconnect/{{ a.id }}" class="account-reconnect">
@@ -93,6 +100,37 @@
     </div>
 
     <div id="alias-browser" hidden>
+      <div class="alias-quick-create">
+        <form id="quick-generate-form" method="post" action="/admin/gmail/aliases" class="quick-generate-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="count" value="1">
+          <label>Generate for Gmail
+            <select id="quick-generate-account" name="account_id" required>
+              <option value="">Choose main Gmail</option>
+              {% for a in accounts %}<option value="{{ a.id }}">{{ a.email }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Netflix Password (editable preset)
+            <input name="netflix_password" type="text" value="loba123" maxlength="128" required autocomplete="off">
+          </label>
+          <button class="primary" type="submit" id="quick-generate-button">+ Generate 1 alias</button>
+        </form>
+        <p class="muted">One click creates a random 5-digit alias under the selected Gmail. It is saved normally.</p>
+      </div>
+      <section class="recent-alias-box" aria-label="Recently created aliases">
+        <div class="section-heading">
+          <div>
+            <h3>Recently added aliases <span class="recent-time-badge">Last 30 minutes</span></h3>
+            <p>Aliases disappear from this recent list after 30 minutes, but remain in your account.</p>
+          </div>
+          <div class="recent-buttons">
+            <button type="button" class="small ghost" id="recent-refresh">Refresh</button>
+            <button type="button" class="small ghost" id="recent-copy-all" disabled>Copy all recent</button>
+          </div>
+        </div>
+        <div id="recent-alias-summary" class="muted" aria-live="polite">Loading recent aliases…</div>
+        <div class="recent-alias-grid" id="recent-alias-results"></div>
+      </section>
       <div class="alias-toolbar">
         <label>Search alias
           <input type="search" id="alias-filter" placeholder="Search email or 5-digit number" autocomplete="off" maxlength="120">
@@ -210,21 +248,15 @@
       <h2>Read Netflix emails</h2>
       <p>Admin email search does not require a Netflix password. In the customer Code Center, the usual Email + Password fields use the verifier set here for that exact main Gmail or +alias. Verification, Sign-in and Household are supported.</p>
       <form id="gmail-search" class="fields">
-        <label>Gmail
-          <select name="account_id" id="search-account-id" required>
-            <option value="">Choose account</option>
-            {% for a in accounts %}<option value="{{ a.id }}">{{ a.email }}</option>{% endfor %}
-          </select>
+        <label>Recipient Email (main Gmail or full alias)
+          <input type="email" name="email" id="mail-recipient-input"
+            placeholder="example@gmail.com or example+58391@gmail.com"
+            required maxlength="254" autocomplete="off" spellcheck="false">
         </label>
-        <label>Recipient / Alias
-          <select name="alias" id="search-alias-select" aria-describedby="search-alias-help" disabled>
-            <option value="">Choose a Gmail first</option>
-          </select>
-        </label>
-        <p class="muted alias-choice-help" id="search-alias-help">Choose all recent mail, the main Gmail address, or one registered alias. No typing needed.</p>
+        <p class="muted alias-choice-help">Type the complete main Gmail or a registered +alias. The system finds its connected Gmail automatically; no account selection needed.</p>
         <label>Message type
           <select id="mail-kind-filter">
-            <option value="all">All messages</option>
+            <option value="all">All messages (newest email first)</option>
             <option value="verification">Verification · 6 digits</option>
             <option value="signin">Sign-in · 4 digits</option>
             <option value="household">Household · 4-digit code</option>

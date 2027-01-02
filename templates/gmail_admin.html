@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Gmail Management — Sinchan</title>
   <link rel="stylesheet" href="/static/gmail_admin.css">
-  <script defer src="/static/gmail_admin.js"></script>
+  <script defer src="/static/gmail_admin.js?v=bulkfix-20270102"></script>
 </head>
 <body>
 <main class="wrap">
@@ -110,7 +110,7 @@
       <div class="alias-actions">
         <form id="alias-bulk-form" method="post" action="/admin/gmail/aliases/delete">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="small ghost danger" id="delete-selected" disabled>
+          <button type="submit" class="small ghost danger" id="delete-selected">
             Delete selected (<span id="selected-count">0</span>)
           </button>
         </form>
@@ -154,5 +154,32 @@
 
   <footer>Admin access only · Tokens encrypted before storage · OAuth read-only</footer>
 </main>
+
+<script>
+// Keep bulk selection working even if the previous external JS is still cached.
+(() => {
+  const master = document.getElementById('select-all-aliases');
+  const boxes = Array.from(document.querySelectorAll('#alias-table .alias-checkbox'));
+  const button = document.getElementById('delete-selected');
+  const number = document.getElementById('selected-count');
+  if (!master || !button || !number) return;
+
+  function update() {
+    const selected = boxes.filter(box => box.checked).length;
+    number.textContent = String(selected);
+    button.disabled = selected === 0;
+    master.checked = boxes.length > 0 && selected === boxes.length;
+    master.indeterminate = selected > 0 && selected < boxes.length;
+  }
+
+  master.addEventListener('change', () => {
+    boxes.forEach(box => { box.checked = master.checked; });
+    update();
+  });
+  boxes.forEach(box => box.addEventListener('change', update));
+  window.addEventListener('pageshow', update);
+  update();
+})();
+</script>
 </body>
 </html>

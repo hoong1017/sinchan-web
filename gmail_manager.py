@@ -76,6 +76,45 @@ def unseal(value):
     return cipher().decrypt(value.encode()).decode()
 
 
+
+def password_display_cipher():
+    """Separate encryption domain for admin-viewable Netflix passwords.
+
+    Deliberately uses existing private server credentials so no new Vercel
+    variable is necessary. Changing either secret requires migrating encrypted
+    passwords (password verifiers still work, but plaintext cannot be shown).
+    """
+    material = ("sinchan-netflix-admin-display-v7\0" +
+                config('GOOGLE_CLIENT_SECRET') + "\0" +
+                config('SUPABASE_SERVICE_ROLE_KEY')).encode('utf-8')
+    if not config('GOOGLE_CLIENT_SECRET') or not config('SUPABASE_SERVICE_ROLE_KEY'):
+        raise RuntimeError('Server credentials required for Netflix password encryption')
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(material).digest()))
+
+
+def encrypt_display_password(value):
+    return password_display_cipher().encrypt(value.encode('utf-8')).decode('ascii')
+
+
+def display_password_from_row(record):
+    """Use only on authenticated administrator GETs, never in customer responses."""
+    token = record.get('password_ciphertext')
+    if not token:
+        return None
+    try:
+        return password_display_cipher().decrypt(token.encode('ascii')).decode('utf-8')
+    except (InvalidToken, ValueError, UnicodeError):
+        return None
+
+
+def display_password_status(record):
+    if record is None:
+        return 'not_set'
+    if not record.get('password_ciphertext'):
+        return 'reset_required'
+    return 'stored' if display_password_from_row(record) is not None else 'reset_required'
+
+
 def admin_ok():
     # Password remains server-only; no default password, no bypass.
     return bool(config('GMAIL_ADMIN_EMAIL') and session.get('gmail_admin_email') == config('GMAIL_ADMIN_EMAIL').lower())
@@ -212,10 +251,28 @@ def dashboard():
         })
     except (RuntimeError, requests.RequestException) as exc:
         error = str(exc)
-    # Aliases are now loaded on demand, with server pagination. The dashboard
-    # never downloads every Gmail's aliases just to display a collapsed list.
-    return render_template('gmail_admin.html', accounts=accounts,
-                           csrf_token=csrf(), error=error)
+    # Old V6 password hashes cannot be reversed. Only values explicitly
+    # entered / reset after migration 005 can be decrypted for admin display.
+    if accounts and error is None:
+        try:
+            main_records = db('GET', 'gmail_netflix_credentials', params={
+                'alias_id': 'is.null',
+                'select': 'email,password_ciphertext', 'limit': 100,
+            })
+            lookup = {r['email']: r for r in main_records}
+            for account in accounts:
+                row = lookup.get(account['email'].lower())
+                account['netflix_password_display'] = display_password_from_row(row) if row else None
+                account['netflix_password_status'] = display_password_status(row)
+        except (RuntimeError, requests.RequestException, KeyError):
+            error = 'Could not load saved Netflix passwords. Run migration 005 first.'
+    # Admin pages must not be stored by proxies or browser caches.
+    response = make_response(render_template('gmail_admin.html', accounts=accounts,
+                           csrf_token=csrf(), error=error))
+    response.headers['Cache-Control'] = 'private, no-store, max-age=0'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 @bp.route('/admin/gmail/aliases/list', methods=['GET'])
@@ -266,6 +323,19 @@ def list_aliases():
             current_app.logger.warning('Gmail aliases list failed with status %s', response.status_code)
             raise RuntimeError('Could not load aliases (%d)' % response.status_code)
         rows = response.json()
+        # Attach admin-only decrypted Netflix passwords for the visible page.
+        # Never include this data in public Code Center endpoints.
+        if rows:
+            addresses = [str(r.get('alias_email', '')).lower() for r in rows]
+            records = db('GET', 'gmail_netflix_credentials', params={
+                'email': 'in.(' + ','.join(addresses) + ')',
+                'select': 'email,password_ciphertext', 'limit': 100,
+            })
+            lookup = {record['email']: record for record in records}
+            for alias in rows:
+                record = lookup.get(alias['alias_email'].lower())
+                alias['netflix_password'] = display_password_from_row(record) if record else None
+                alias['password_status'] = display_password_status(record)
         # Prefer count=exact returns Content-Range: 0-49/123 or */0.
         range_text = response.headers.get('Content-Range', '')
         count_text = range_text.rsplit('/', 1)[-1] if '/' in range_text else ''
@@ -404,10 +474,15 @@ def _netflix_verifier_records(rows, password):
     salt = secrets.token_hex(16)
     key = derive_password_key(password, salt)
     now = datetime.now(timezone.utc).isoformat()
+    # These rows contain both the salted verifier used by customer login and
+    # a separately encrypted copy for explicit admin-visible password display.
+    # Never return password_ciphertext in customer-access endpoints.
+    encrypted = encrypt_display_password(password)
     return [{
         'account_id': r['account_id'], 'alias_id': r.get('alias_id'),
         'email': r['email'].lower(), 'key_salt': salt,
         'key_hash': hash_with_key(key, r['email'].lower()),
+        'password_ciphertext': encrypted,
         'failed_attempts': 0, 'locked_until': None, 'updated_at': now,
     } for r in rows]
 

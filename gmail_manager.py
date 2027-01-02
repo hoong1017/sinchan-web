@@ -208,10 +208,18 @@ def dashboard():
                            csrf_token=csrf(),error=error)
 
 
-@bp.route('/admin/gmail/connect',methods=['POST'])
+@bp.route('/admin/gmail/connect', methods=['GET', 'POST'])
 def connect():
-    admin_required(); secure_post()
-    return do_oauth_start()
+    # Starting OAuth only creates a server-signed state and sends the browser
+    # to Google. It does not grant access or modify stored mailboxes.
+    # A direct GET link avoids redirecting a cross-site login from a POST form.
+    admin_required()
+    if request.method == 'POST':
+        secure_post()  # retain protection for older cached HTML forms
+    current_app.logger.info('Gmail Connect requested (%s)', request.method)
+    response = do_oauth_start(purpose='mail')
+    response.headers['Cache-Control'] = 'no-store, private'
+    return response
 
 
 @bp.route('/admin/gmail/reconnect/<account_id>',methods=['POST'])

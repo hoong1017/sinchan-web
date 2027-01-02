@@ -319,29 +319,79 @@ def callback():
         return render_template('gmail_error.html',error=str(exc)),400
 
 
-@bp.route('/admin/gmail/aliases',methods=['POST'])
+@bp.route('/admin/gmail/aliases', methods=['POST'])
 def add_aliases():
+    """Register random, unique five-digit Gmail plus aliases.
+
+    An alias is a routing/address record, not a separately created Google inbox.
+    Database uniqueness is enforced on alias_email. We retry collisions until
+    the requested number of genuinely inserted addresses is reached.
+    """
     admin_required(); secure_post()
-    aid=request.form.get('account_id','')
-    account=account_row(aid)
+    aid = request.form.get('account_id', '')
+    account = account_row(aid)
     try:
-        count=int(request.form.get('count','0'))
-        start=int(request.form.get('start','1'))
+        count = int(request.form.get('count', '0'))
     except ValueError:
         abort(400)
-    if count < 1 or count > 200 or start < 0 or start > 999999 or start+count > 1000000:
+    if count < 1 or count > 200:
         abort(400)
-    prefix=request.form.get('prefix','')
-    if prefix and (not re.fullmatch(r'[A-Za-z0-9_-]{1,24}',prefix)):
-        abort(400)
-    local,domain=account['email'].rsplit('@',1)
-    entries=[{'account_id':aid,'alias_email':f'{local}+{prefix}{i:03d}@{domain}'.lower()}
-             for i in range(start,start+count)]
+
+    local, domain = account['email'].rsplit('@', 1)
+    used_in_this_request = set()
+    created = 0
     try:
-        db('POST','gmail_aliases',payload=entries,prefer='resolution=ignore-duplicates')
-    except (RuntimeError,requests.RequestException) as exc:
-        return render_template('gmail_error.html',error=str(exc)),400
-    return redirect(url_for('gmail_manager.dashboard'))
+        for attempt in range(12):
+            needed = count - created
+            if needed <= 0:
+                break
+            entries = []
+            while len(entries) < needed:
+                # 10000..99999: exactly 5 digits, without leading zeroes.
+                number = secrets.randbelow(90000) + 10000
+                alias = f'{local}+{number}@{domain}'.lower()
+                if alias in used_in_this_request:
+                    continue
+                used_in_this_request.add(alias)
+                entries.append({'account_id': aid, 'alias_email': alias})
+
+            # Ignore existing aliases, return only actually inserted records.
+            inserted = db('POST', 'gmail_aliases', params={'on_conflict': 'alias_email'},
+                          payload=entries,
+                          prefer='resolution=ignore-duplicates,return=representation,missing=default')
+            created += len(inserted)
+
+        if created != count:
+            raise RuntimeError(
+                f'Only {created} of {count} aliases could be generated. '
+                'There may be too many existing aliases; please try a smaller batch.'
+            )
+    except (RuntimeError, requests.RequestException) as exc:
+        return render_template('gmail_error.html', error=str(exc)), 400
+    return redirect(url_for('gmail_manager.dashboard', generated=created))
+
+
+@bp.route('/admin/gmail/aliases/delete', methods=['POST'])
+def delete_aliases():
+    """Delete selected alias records, not Gmail messages or the parent inbox."""
+    admin_required(); secure_post()
+    ids = list(dict.fromkeys(request.form.getlist('alias_ids')))
+    if not ids or len(ids) > 1000 or any(
+        not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', i)
+        for i in ids
+    ):
+        abort(400)
+    try:
+        deleted = 0
+        for offset in range(0, len(ids), 100):
+            chunk = ids[offset:offset + 100]
+            rows = db('DELETE', 'gmail_aliases',
+                      params={'id': 'in.(' + ','.join(chunk) + ')'},
+                      prefer='return=representation')
+            deleted += len(rows)
+    except (RuntimeError, requests.RequestException) as exc:
+        return render_template('gmail_error.html', error=str(exc)), 400
+    return redirect(url_for('gmail_manager.dashboard', deleted=deleted))
 
 
 @bp.route('/admin/gmail/search',methods=['GET'])

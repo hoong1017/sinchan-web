@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlsplit
 
 import requests
 from cryptography.fernet import Fernet, InvalidToken
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
 
 bp = Blueprint('gmail_manager', __name__)
 GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -82,26 +82,41 @@ def csrf():
 
 
 def secure_post():
+    """Protect form writes with session CSRF and the publicly registered origin.
+
+    Vercel invokes Flask behind an internal proxy, so request.host and
+    X-Forwarded-Host are not reliable indicators of the public site hostname.
+    The configured Google OAuth redirect URI identifies our canonical site.
+    """
     provided = request.form.get('csrf_token', '') or request.headers.get('X-CSRF-Token', '')
-    if not provided or not hmac.compare_digest(provided, csrf()):
+    expected = csrf()
+    if not provided or not hmac.compare_digest(provided, expected):
+        current_app.logger.warning('Gmail form denied: session CSRF mismatch (%s)', request.endpoint)
         abort(403)
-    # Check same-origin host, accounting for Vercel's HTTPS reverse proxy.
-    # Flask's request.host_url may be http:// internally despite HTTPS outside.
-    origin = request.headers.get('Origin', '')
+
+    origin = request.headers.get('Origin', '').strip()
     if origin:
+        public_url = urlsplit(config('GOOGLE_REDIRECT_URI'))
         supplied = urlsplit(origin)
-        expected_host = request.host.split(':', 1)[0].lower()
-        forwarded_host = request.headers.get('X-Forwarded-Host', '').split(',', 1)[0].strip().split(':', 1)[0].lower()
-        allowed_hosts = {expected_host}
-        if forwarded_host:
-            allowed_hosts.add(forwarded_host)
-        if supplied.scheme not in ('https', 'http') or (supplied.hostname or '').lower() not in allowed_hosts:
+        # The public site is configured already for Google OAuth; never trust
+        # the proxy's internal 127.0.0.1 Host as the only permitted Origin.
+        allowed = (public_url.scheme.lower(), public_url.netloc.lower())
+        current = (supplied.scheme.lower(), supplied.netloc.lower())
+        if not public_url.hostname or current != allowed:
+            current_app.logger.warning('Gmail form denied: origin mismatch (%s)', request.endpoint)
             abort(403)
 
 
 def admin_required():
     if not admin_ok():
+        current_app.logger.warning('Gmail form denied: admin session missing (%s)', request.endpoint)
         abort(403)
+
+
+@bp.errorhandler(403)
+def denied(err):
+    return render_template('gmail_error.html',
+        error='Permission check failed (403). Open Gmail Management again and retry; if it continues, check Vercel function logs for the Gmail form denied reason.'), 403
 
 
 def account_row(identifier):

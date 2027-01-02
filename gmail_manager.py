@@ -347,6 +347,38 @@ def list_aliases():
         return jsonify({'error': str(exc)}), 502
 
 
+@bp.route('/admin/gmail/aliases/options', methods=['GET'])
+def alias_options():
+    """Lightweight choices for the private Read emails recipient dropdown.
+
+    Unlike the Alias & Passwords page this response contains only recipient
+    addresses, never password ciphertext or admin-visible passwords.
+    """
+    admin_required()
+    account_id = request.args.get('account_id', '').strip()
+    account_row(account_id)
+    try:
+        offset = int(request.args.get('offset', '0'))
+    except ValueError:
+        abort(400)
+    if offset < 0 or offset > 100000:
+        abort(400)
+    try:
+        rows = db('GET', 'gmail_aliases', params={
+            'account_id': 'eq.' + account_id,
+            'select': 'alias_email',
+            'order': 'alias_email.asc',
+            'limit': '500',
+            'offset': str(offset),
+        })
+        result = jsonify({'aliases': [row['alias_email'] for row in rows],
+                          'has_more': len(rows) == 500})
+        result.headers['Cache-Control'] = 'private, no-store, max-age=0'
+        return result
+    except (RuntimeError, requests.RequestException, KeyError):
+        return jsonify({'error': 'Unable to load aliases for this Gmail.'}), 502
+
+
 @bp.route('/admin/gmail/connect', methods=['GET', 'POST'])
 def connect():
     # Starting OAuth only creates a server-signed state and sends the browser
@@ -367,6 +399,35 @@ def reconnect(account_id):
     account_row(account_id)
     return do_oauth_start(account_id)
 
+
+
+@bp.route('/admin/gmail/accounts/delete', methods=['POST'])
+def delete_gmail_account():
+    """Remove a connected mailbox and *its own* manager records only.
+
+    Explicit owner-email confirmation is required. The Supabase database
+    FK constraints cascade deletion to Gmail tokens, aliases, access records,
+    and saved Netflix-password verifier records. Actual Google inbox/messages
+    and +address delivery are not modified.
+    """
+    admin_required()
+    secure_post()
+    account_id = request.form.get('account_id', '').strip()
+    confirmation = request.form.get('confirm_email', '').strip().lower()
+    account = account_row(account_id)
+    if not confirmation or not hmac.compare_digest(confirmation, account['email'].lower()):
+        return render_template('gmail_error.html', error='Confirmation email does not match the Gmail being removed.'), 400
+    try:
+        deleted = db('DELETE', 'gmail_accounts', params={
+            'id': 'eq.' + account_id,
+            'email': 'eq.' + account['email'],
+        }, prefer='return=representation')
+        if len(deleted) != 1:
+            raise RuntimeError('Gmail was not removed. Please refresh and try again.')
+    except (RuntimeError, requests.RequestException) as exc:
+        current_app.logger.warning('Gmail account deletion failed (account id %s)', account_id)
+        return render_template('gmail_error.html', error=str(exc)), 503
+    return redirect(url_for('gmail_manager.dashboard', account_deleted='1', tab='accounts'))
 
 
 def _save_mailbox(email, tokens):

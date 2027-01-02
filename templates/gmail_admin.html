@@ -140,8 +140,8 @@
     </section>
 
     <section class="panel">
-      <h2>Search inbox metadata</h2>
-      <p>Search a managed alias. Message headers only; no email bodies are shown.</p>
+      <h2>Read Netflix emails</h2>
+      <p>Read Verification (6 digits), Sign-in (4 digits), and Household emails. Open a message to see the real email content and links.</p>
       <form id="gmail-search" class="fields">
         <label>Gmail
           <select name="account_id" id="search-account-id" required>
@@ -152,11 +152,47 @@
         <label>Alias (leave blank for recent mail)
           <input name="alias" type="email" placeholder="example+58291@gmail.com">
         </label>
+        <label>Message type
+          <select id="mail-kind-filter">
+            <option value="all">All messages</option>
+            <option value="verification">Verification · 6 digits</option>
+            <option value="signin">Sign-in · 4 digits</option>
+            <option value="household">Household · Get Code link</option>
+          </select>
+        </label>
         <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Search mail</button>
       </form>
       <div id="search-result" aria-live="polite"></div>
     </section>
   </div>
+
+  <section class="panel mail-reader" id="mail-reader" hidden>
+    <div class="section-heading">
+      <div>
+        <div class="eyebrow">PRIVATE EMAIL VIEWER</div>
+        <h2 id="mail-reader-subject">Email message</h2>
+        <p id="mail-reader-details"></p>
+      </div>
+      <button class="small ghost" id="mail-reader-close" type="button">Close</button>
+    </div>
+    <div id="mail-reader-status" aria-live="polite"></div>
+    <div id="mail-reader-body" hidden>
+      <div class="mail-code-row">
+        <div id="mail-reader-code" class="mail-code" hidden></div>
+        <button type="button" id="mail-reader-copy-code" class="small ghost" hidden>Copy code</button>
+        <a id="mail-reader-household" class="primary btnlink" hidden target="_blank" rel="noopener noreferrer">Open Get Code link</a>
+        <button type="button" id="mail-reader-copy" class="small ghost">Copy email + links</button>
+      </div>
+      <p class="muted mail-read-note" id="mail-reader-note">This preview displays email content and links without running scripts or loading remote images. External links open separately.</p>
+      <div class="mail-body-preview" id="mail-reader-html" hidden></div>
+      <pre id="mail-reader-text" class="mail-plain" hidden></pre>
+      <div id="mail-reader-links-wrap" hidden>
+        <h3>Original links in email</h3>
+        <p class="muted">Check the destination domain before opening an email link.</p>
+        <div id="mail-reader-links"></div>
+      </div>
+    </div>
+  </section>
 
   <footer>Admin access only · Mailbox tokens kept server-side · Gmail read-only permission</footer>
 </main>

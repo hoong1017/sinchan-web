@@ -36,3 +36,26 @@
 #alias-table tbody tr:hover{background:#202234}
 #alias-table button{white-space:nowrap}
 @media(max-width:700px){.account-row{padding:4px 7px}.account-open{gap:9px}.account-symbol{width:29px;height:29px}.account-reconnect .small{padding:7px}.alias-toolbar{grid-template-columns:1fr}.alias-summary{align-items:flex-start}.alias-actions{width:100%}.alias-page-buttons{width:100%;justify-content:flex-end}}
+
+/* Read full Gmail email safely in the private admin panel. */
+.mail-reader{scroll-margin-top:18px}
+.mail-read-note{font-size:12px;margin:10px 0 16px}
+.mail-code-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.mail-code{font-size:27px;letter-spacing:6px;font-weight:850;padding:12px 18px;border-radius:10px;border:1px solid #9274e5;color:#dcd0ff;background:#242039}
+.mail-kind{display:inline-block;color:#c5b8fb;font-size:12px;font-weight:700;margin-bottom:5px}
+.mail-result{display:grid;gap:4px}
+.mail-result b{font-size:14px}
+.mail-result .small{justify-self:start;margin-top:8px}
+.mail-result-sender{overflow-wrap:anywhere;color:#bdc0d3}
+.mail-body-preview{background:#f9f9fa;color:#17171b;border-radius:12px;padding:24px;line-height:1.55;font-family:Arial,sans-serif;font-size:14px;overflow-wrap:anywhere;max-height:680px;overflow:auto}
+.mail-body-preview a{color:#136e9e;text-decoration:underline;font-weight:700;overflow-wrap:anywhere}
+.mail-body-preview a.mail-cta-link{display:inline-block;background:#d51c23;color:white;text-decoration:none;padding:12px 22px;border-radius:5px;margin:7px 0}
+.mail-body-preview table{max-width:100%;border-collapse:collapse}
+.mail-body-preview td,.mail-body-preview th{border:0;padding:8px;vertical-align:top}
+.mail-body-preview h1,.mail-body-preview h2,.mail-body-preview h3{color:#17171b}
+.mail-plain{white-space:pre-wrap;word-break:break-word;line-height:1.65;background:#131520;padding:20px;border-radius:10px;max-height:680px;overflow:auto}
+#mail-reader-links-wrap{margin-top:22px}
+#mail-reader-links-wrap h3{font-size:16px;margin-bottom:8px}
+.mail-link-line{display:flex;gap:10px;flex-direction:column;padding:10px 0;border-bottom:1px solid #353747;overflow-wrap:anywhere}
+.mail-link-line a{color:#baa8ff;font-weight:650}
+.mail-link-line small{font-size:11px}

@@ -82,29 +82,18 @@ def csrf():
 
 
 def secure_post():
-    """Protect form writes with session CSRF and the publicly registered origin.
+    """Require an unpredictable CSRF token tied to the signed admin session.
 
-    Vercel invokes Flask behind an internal proxy, so request.host and
-    X-Forwarded-Host are not reliable indicators of the public site hostname.
-    The configured Google OAuth redirect URI identifies our canonical site.
+    On Vercel, the browser Origin header can differ from the configured OAuth
+    redirect origin (e.g., due to redirects or reverse proxy behavior).  An
+    Origin header should not prevent legitimate form posts.  CSRF verification
+    remains mandatory for all state-changing admin actions.
     """
     provided = request.form.get('csrf_token', '') or request.headers.get('X-CSRF-Token', '')
     expected = csrf()
     if not provided or not hmac.compare_digest(provided, expected):
         current_app.logger.warning('Gmail form denied: session CSRF mismatch (%s)', request.endpoint)
         abort(403)
-
-    origin = request.headers.get('Origin', '').strip()
-    if origin:
-        public_url = urlsplit(config('GOOGLE_REDIRECT_URI'))
-        supplied = urlsplit(origin)
-        # The public site is configured already for Google OAuth; never trust
-        # the proxy's internal 127.0.0.1 Host as the only permitted Origin.
-        allowed = (public_url.scheme.lower(), public_url.netloc.lower())
-        current = (supplied.scheme.lower(), supplied.netloc.lower())
-        if not public_url.hostname or current != allowed:
-            current_app.logger.warning('Gmail form denied: origin mismatch (%s)', request.endpoint)
-            abort(403)
 
 
 def admin_required():

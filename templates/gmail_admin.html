@@ -7,7 +7,7 @@
   <title>Gmail Management — Sinchan</title>
   <link rel="stylesheet" href="/static/gmail_admin.css?v=multi1">
   <!-- External script is required by this site's script-src 'self' CSP. -->
-  <script defer src="/static/gmail_admin_browser_v3.js"></script>
+  <script defer src="/static/gmail_admin_browser_v4.js?v=netflixpass-v6"></script>
 </head>
 <body>
 <main class="wrap">
@@ -15,7 +15,7 @@
     <div>
       <div class="eyebrow">SINCHAN SHOP · PRIVATE CONTROL PANEL</div>
       <h1>Gmail <em>Management</em></h1>
-      <p>Manage Gmail connections and aliases by parent account.</p>
+      <p>Manage Gmail connections, primary recipients and +aliases with Netflix passwords.</p>
     </div>
     <form method="post" action="/admin/gmail/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -27,6 +27,9 @@
   {% if request.args.get('connected') %}<p class="success panel">Gmail connected successfully.</p>{% endif %}
   {% if request.args.get('generated') %}<p class="success panel">Successfully generated {{ request.args.get('generated')|int }} random 5-digit aliases.</p>{% endif %}
   {% if request.args.get('deleted') %}<p class="success panel">Deleted {{ request.args.get('deleted')|int }} alias records.</p>{% endif %}
+  {% if request.args.get('manually_added') %}<p class="success panel">Manual alias registered with its Netflix password.</p>{% endif %}
+  {% if request.args.get('password_saved') %}<p class="success panel">Netflix password verifier saved for the selected address.</p>{% endif %}
+  {% if request.args.get('passwords_assigned') %}<p class="success panel">Password set for {{ request.args.get('passwords_assigned')|int }} aliases.</p>{% endif %}
   {% if request.args.get('error') %}<p class="error panel">Authorization was not completed.</p>{% endif %}
 
   <div class="stats">
@@ -51,6 +54,8 @@
           </span>
           <span class="account-chevron" aria-hidden="true">›</span>
         </button>
+        <button type="button" class="small ghost" data-edit-netflix
+          data-account-id="{{ a.id }}" data-recipient="{{ a.email }}">Set Netflix Password</button>
         <form method="post" action="/admin/gmail/reconnect/{{ a.id }}" class="account-reconnect">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="small ghost" type="submit">Reconnect</button>
@@ -91,7 +96,6 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="return_view" id="alias-return-view" value="all">
             <div id="alias-selected-inputs"></div>
-            <button type="submit" class="small ghost" id="issue-selected-keys" formaction="/admin/gmail/aliases/customer-access/batch" disabled>Issue selected customer passwords (CSV)</button>
             <button type="submit" class="small ghost danger" id="delete-selected" disabled>Delete selected (<span id="selected-count">0</span>)</button>
           </form>
           <button type="button" class="small ghost" id="export-alias">Export CSV</button>
@@ -121,23 +125,10 @@
     </div>
   </section>
 
-  <section class="panel" id="customer-alias-access">
-    <h2>Customer Code Center access</h2>
-    <p>To let a customer use a Gmail alias in the <strong>original Code Center</strong>, issue a one-time customer password for that alias. The customer enters the Alias and Password in the existing fields; no new login or source selector. This password is separate from your master Google account password.</p>
-    <form method="post" action="/admin/gmail/aliases/customer-access" class="fields">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label>Registered Gmail alias
-        <input id="customer-access-alias" name="alias" type="email" maxlength="254" autocomplete="off" required placeholder="example+58391@gmail.com">
-      </label>
-      <button type="submit" class="primary">Issue / Reset customer password</button>
-    </form>
-    <p class="muted">The new password is shown once after creation. Resetting it immediately invalidates the old one. Your customers do not need to open Gmail Management.</p>
-  </section>
-
   <div class="columns">
     <section class="panel">
       <h2>Generate aliases</h2>
-      <p>Unique random 5-digit numbers, e.g. <b>example+58291@gmail.com</b>.</p>
+      <p>Unique random 5-digit numbers, e.g. <b>example+58291@gmail.com</b>. Each new alias gets the password entered below.</p>
       <form method="post" action="/admin/gmail/aliases" class="fields" id="generate-alias-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label>Parent Gmail
@@ -149,13 +140,54 @@
         <label>How many aliases? (max 200 per batch)
           <input type="number" name="count" min="1" max="200" value="100" required>
         </label>
+        <label>Netflix Password (preset, editable)
+          <input type="password" name="netflix_password" value="loba123" required maxlength="128" autocomplete="off">
+        </label>
         <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Generate random aliases</button>
       </form>
     </section>
 
     <section class="panel">
+      <h2>Add manual alias</h2>
+      <p>Choose a Gmail, type a custom tag such as <b>netflix01</b>, and set its Netflix password.</p>
+      <form method="post" action="/admin/gmail/aliases/manual" class="fields">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Parent Gmail
+          <select name="account_id" id="manual-account-id" required>
+            <option value="">Choose account</option>
+            {% for a in accounts %}<option value="{{ a.id }}">{{ a.email }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Custom Alias Tag (without the +)
+          <input name="alias_tag" placeholder="netflix01 or +netflix01" maxlength="100" required>
+        </label>
+        <label>Netflix Password (preset, editable)
+          <input type="password" name="netflix_password" value="loba123" maxlength="128" autocomplete="off" required>
+        </label>
+        <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Add manual alias</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Password for existing aliases</h2>
+      <p>For aliases you created before V6. By default, only aliases without a saved Netflix password are updated.</p>
+      <form method="post" action="/admin/gmail/aliases/password/batch" class="fields" id="batch-netflix-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>Parent Gmail
+          <select name="account_id" id="batch-netflix-account-id" required>
+            <option value="">Choose account</option>
+            {% for a in accounts %}<option value="{{ a.id }}">{{ a.email }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>Netflix Password (preset, editable)
+          <input type="password" name="netflix_password" value="loba123" maxlength="128" autocomplete="off" required>
+        </label>
+        <label class="batch-overwrite-row"><input type="checkbox" name="overwrite_existing" value="1"> Replace passwords already set on other aliases</label>
+        <button type="submit" class="ghost" {% if not accounts %}disabled{% endif %}>Apply password to existing aliases</button>
+      </form>
+    </section>
+    <section class="panel">
       <h2>Read Netflix emails</h2>
-      <p>Read English, Malay, Indonesian and Chinese Netflix mail. Verification (6 digits) and Sign-in (4 digits) display immediately; in Household mode, the latest Get Code link is checked for a 4-digit temporary code. The original email and links remain available.</p>
+      <p>Admin email search does not require a Netflix password. In the customer Code Center, the usual Email + Password fields use the verifier set here for that exact main Gmail or +alias. Verification, Sign-in and Household are supported.</p>
       <form id="gmail-search" class="fields">
         <label>Gmail
           <select name="account_id" id="search-account-id" required>
@@ -209,7 +241,25 @@
     </div>
   </section>
 
-  <footer>Admin access only · Mailbox tokens kept server-side · Gmail read-only permission</footer>
+  <dialog id="edit-netflix-dialog" class="netflix-modal">
+    <form method="post" action="/admin/gmail/netflix-password" class="fields" id="edit-netflix-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="account_id" id="edit-netflix-account-id">
+      <input type="hidden" name="recipient" id="edit-netflix-recipient">
+      <h2>Set Netflix Password</h2>
+      <p id="edit-netflix-address" class="muted"></p>
+      <label>Netflix Password (preset, editable)
+        <input type="password" id="edit-netflix-password" name="netflix_password" value="loba123" maxlength="128" required autocomplete="off">
+      </label>
+      <p class="muted">This updates the verifier for this exact email. Passwords are not displayed again after saving.</p>
+      <div class="netflix-modal-actions">
+        <button type="button" class="ghost" id="close-netflix-dialog">Cancel</button>
+        <button type="submit" class="primary">Save Password</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer>Admin access only · Mailbox tokens kept server-side · Netflix password verifiers stored as salted hashes</footer>
 </main>
 </body>
 </html>

@@ -165,7 +165,7 @@ def do_oauth_start(account_id=None, purpose='mail'):
         'client_id':config('GOOGLE_CLIENT_ID'), 'redirect_uri':config('GOOGLE_REDIRECT_URI'),
         'response_type':'code', 'scope':((ADMIN_SCOPE + ' ' + SCOPE) if purpose == 'bootstrap' else (ADMIN_SCOPE if purpose == 'admin' else SCOPE)),
         'access_type':('online' if purpose == 'admin' else 'offline'),
-        'prompt':('select_account' if purpose == 'admin' else 'consent'), 'state':state, 'code_challenge':challenge,
+        'prompt':('select_account' if purpose == 'admin' else 'select_account consent'), 'state':state, 'code_challenge':challenge,
         'code_challenge_method':'S256', 'include_granted_scopes':'false',
     }
     return redirect(GOOGLE_AUTH+'?'+urlencode(query))

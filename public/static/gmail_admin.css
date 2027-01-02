@@ -59,3 +59,15 @@
 .mail-link-line{display:flex;gap:10px;flex-direction:column;padding:10px 0;border-bottom:1px solid #353747;overflow-wrap:anywhere}
 .mail-link-line a{color:#baa8ff;font-weight:650}
 .mail-link-line small{font-size:11px}
+
+/* One-click Gmail code results: admin-only, codes are fetched automatically. */
+.mail-latest-result{background:linear-gradient(125deg,#2a2147,#1a1c2b);border:1px solid #7560ba;padding:15px;border-radius:12px;margin:12px 0 5px;display:grid;gap:10px}
+.mail-latest-caption{letter-spacing:1.4px;font-size:11px;font-weight:800;color:#c7b2ff}
+.mail-latest-value{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:14px;min-height:35px}
+.mail-latest-code{font-size:29px;letter-spacing:5px;line-height:1.3;color:#fff;font-variant-numeric:tabular-nums}
+.mail-inline-preview{padding:9px 0 5px;color:#cbcde0;display:grid;justify-items:start;gap:7px}
+.mail-inline-code-row{display:flex;gap:11px;align-items:center;flex-wrap:wrap}
+.mail-inline-code{font-size:21px;font-weight:850;letter-spacing:3.5px;color:#e1d8ff;font-variant-numeric:tabular-nums}
+.mail-inline-preview .btnlink{display:inline-flex;align-items:center}
+.mail-inline-preview small{display:block;font-size:11px;line-height:1.5}
+@media(max-width:700px){.mail-latest-code{font-size:25px;letter-spacing:3px}}

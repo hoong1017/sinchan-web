@@ -33,6 +33,7 @@
   function clearSelection() {
     $('selected-count').textContent = '0';
     $('delete-selected').disabled = true;
+    $('issue-selected-keys').disabled = true;
     $('select-all-aliases').checked = false;
     $('select-all-aliases').indeterminate = false;
     $('select-all-aliases').disabled = state.items.length === 0;
@@ -46,6 +47,7 @@
     const total = results.querySelectorAll('input.alias-checkbox').length;
     $('selected-count').textContent = String(checked);
     $('delete-selected').disabled = checked === 0;
+    $('issue-selected-keys').disabled = checked === 0;
     const master = $('select-all-aliases');
     master.disabled = !total;
     master.checked = total > 0 && checked === total;
@@ -110,7 +112,20 @@
           event.preventDefault();
         }
       });
-      buttons.append(copy, del);
+      const customerAccess = document.createElement('button');
+      customerAccess.type = 'button';
+      customerAccess.className = 'small ghost';
+      customerAccess.textContent = 'Customer access';
+      customerAccess.addEventListener('click', () => {
+        const input = $('customer-access-alias');
+        const panel = $('customer-alias-access');
+        if (input && panel) {
+          input.value = a.alias_email;
+          panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          input.focus({ preventScroll: true });
+        }
+      });
+      buttons.append(copy, customerAccess, del);
       actions.append(buttons);
       tr.append(actions);
       results.append(tr);
@@ -264,7 +279,11 @@
   });
   $('alias-bulk-form').addEventListener('submit', event => {
     const selected = checkedRows();
-    if (!selected.length || !window.confirm(`Delete ${selected.length} aliases on this page?\n\nGmail will continue receiving messages to their +addresses.`)) {
+    const issuing = event.submitter?.id === 'issue-selected-keys';
+    const question = issuing
+      ? `Issue new customer passwords for ${selected.length} aliases?\n\nThis resets any previous passwords and downloads a one-time CSV.`
+      : `Delete ${selected.length} aliases on this page?\n\nGmail will continue receiving messages to their +addresses.`;
+    if (!selected.length || !window.confirm(question)) {
       event.preventDefault();
       return;
     }

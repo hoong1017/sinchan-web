@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Customer Access · Gmail Manager</title>
+<link rel="stylesheet" href="/static/gmail_admin.css">
+</head><body><main class="login-wrap"><section class="panel access-issued">
+<div class="eyebrow">ADMIN ONLY · ALIAS CUSTOMER ACCESS</div>
+<h1>Customer password issued</h1>
+<p>This password is displayed <strong>only once</strong>. Copy it before leaving this page. Issuing a new one invalidates the previous password for this alias.</p>
+<label class="access-label" for="access-alias">Alias</label>
+<input id="access-alias" readonly value="{{ alias }}" autocomplete="off">
+<label class="access-label" for="access-password">Customer password (copy once)</label>
+<input id="access-password" readonly value="{{ customer_password }}" autocomplete="off" spellcheck="false">
+<p>Give the customer this alias and its matching customer password. They use the <strong>same existing Code Center</strong> fields; no separate Gmail login or source selection is necessary.</p>
+<a class="primary btnlink" href="/admin/gmail">Back to Gmail Management</a>
+</section></main></body></html>

@@ -1,5 +1,7 @@
 """Gmail management for Sinchan: private OAuth, alias and mailbox metadata."""
 import base64
+import csv
+import io
 import hashlib
 import hmac
 import os
@@ -12,10 +14,10 @@ from urllib.parse import urlencode, urlsplit
 
 import requests
 from cryptography.fernet import Fernet, InvalidToken
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for, make_response
 from gmail_mail_content import (MESSAGE_ID_RE, message_kind, parse_mime_payload,
                                 find_email_code, household_action, copyable_message)
-from gmail_household_page import fetch_official_household_code
+from gmail_household_page import fetch_official_household_code, permitted_netflix_url
 
 bp = Blueprint('gmail_manager', __name__)
 GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -438,6 +440,86 @@ def add_aliases():
     return redirect(url_for('gmail_manager.dashboard', generated=created, view=aid))
 
 
+@bp.route('/admin/gmail/aliases/customer-access', methods=['POST'])
+def issue_customer_access():
+    """Issue or rotate a one-time, high-entropy alias access password.
+
+    Only an authorized administrator may do this. Existing customer password
+    field can then authorize a code lookup without a separate sign-in page.
+    """
+    admin_required()
+    secure_post()
+    target = request.form.get('alias', '').strip().lower()
+    if len(target) > 254 or not EMAIL_RE.fullmatch(target):
+        abort(400)
+    try:
+        rows = db('GET', 'gmail_aliases', params={
+            'alias_email': 'eq.' + target, 'select': 'id,alias_email', 'limit': '1',
+        })
+        if not rows:
+            return render_template('gmail_error.html',
+                error='Register this alias in Gmail Management before issuing customer access.'), 400
+        from gmail_customer_code import issue_access_key
+        password, salt, verifier = issue_access_key()
+        db('POST', 'gmail_alias_access', payload={
+            'alias_id': rows[0]['id'], 'key_salt': salt, 'key_hash': verifier,
+            'updated_at': datetime.now(timezone.utc).isoformat(),
+        }, params={'on_conflict': 'alias_id'}, prefer='resolution=merge-duplicates')
+        response = make_response(render_template('gmail_access_issued.html',
+            alias=target, customer_password=password))
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
+    except (RuntimeError, requests.RequestException, KeyError):
+        return render_template('gmail_error.html',
+            error='Could not issue access. Confirm the new database migration was run.'), 503
+
+
+@bp.route('/admin/gmail/aliases/customer-access/batch', methods=['POST'])
+def batch_customer_access():
+    """Issue/rotate passwords for the selected page and download them ONCE.
+
+    No password is stored in plaintext, in a URL, or in a session cookie.
+    """
+    admin_required()
+    secure_post()
+    alias_ids = list(dict.fromkeys(request.form.getlist('alias_ids')))
+    if not 1 <= len(alias_ids) <= 50 or any(
+        not re.fullmatch(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', value)
+        for value in alias_ids
+    ):
+        abort(400)
+    try:
+        rows = db('GET', 'gmail_aliases', params={
+            'id': 'in.(' + ','.join(alias_ids) + ')',
+            'select': 'id,alias_email', 'limit': 50,
+        })
+        if len(rows) != len(alias_ids):
+            abort(400)
+        from gmail_customer_code import issue_access_key
+        issued, inserts = [], []
+        for record in rows:
+            password, salt, verifier = issue_access_key()
+            issued.append((record['alias_email'], password))
+            inserts.append({'alias_id': record['id'], 'key_salt': salt,
+                            'key_hash': verifier, 'updated_at': datetime.now(timezone.utc).isoformat()})
+        db('POST', 'gmail_alias_access', params={'on_conflict': 'alias_id'},
+           payload=inserts, prefer='resolution=merge-duplicates')
+        stream = io.StringIO()
+        writer = csv.writer(stream)
+        writer.writerow(['Alias', 'Customer password (issued once)'])
+        writer.writerows(issued)
+        response = make_response('\ufeff' + stream.getvalue())
+        response.headers['Content-Type'] = 'text/csv; charset=utf-8'
+        response.headers['Content-Disposition'] = 'attachment; filename="gmail-customer-access.csv"'
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        return response
+    except (RuntimeError, requests.RequestException, KeyError):
+        return render_template('gmail_error.html',
+            error='Could not issue customer passwords. Confirm the database migration was run.'), 503
+
+
 @bp.route('/admin/gmail/aliases/delete', methods=['POST'])
 def delete_aliases():
     """Delete selected alias records, not Gmail messages or the parent inbox."""
@@ -580,3 +662,112 @@ def read_household_code():
     except (RuntimeError, requests.RequestException, InvalidToken, KeyError):
         # Never include authorization credentials or message-link tokens.
         return jsonify({'code':None, 'reason':'Unable to read the linked code page.'}),502
+
+
+@bp.route('/admin/gmail/code-center/accounts', methods=['GET'])
+def code_center_accounts():
+    """Account choices for the existing Code Center, available to administrators only."""
+    admin_required()
+    try:
+        rows = db('GET', 'gmail_accounts', params={
+            'select': 'id,email,status', 'order': 'email.asc', 'limit': '100'
+        })
+        response = jsonify({'accounts': [
+            {'id': row['id'], 'email': row['email'], 'status': row['status']}
+            for row in rows
+        ]})
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+    except (RuntimeError, requests.RequestException, KeyError):
+        return jsonify({'error': 'Unable to load Gmail accounts.'}), 502
+
+
+@bp.route('/admin/gmail/code-center/latest', methods=['POST'])
+def code_center_latest():
+    """Resolve a single fresh code inside the original Code Center (admin-only).
+
+    Enforces an authorized Google session, session CSRF, a registered alias,
+    a recognized Netflix sender, a matching language/type, and message freshness.
+    No arbitrary email input alone can authorize mailbox access.
+    """
+    admin_required()
+    secure_post()
+    kind = request.form.get('kind', '').strip()
+    aid = request.form.get('account_id', '').strip()
+    recipient = request.form.get('alias', '').strip().lower()
+    if kind not in ('signin', 'verification', 'household'):
+        return jsonify({'error': 'Choose a valid code type.'}), 400
+    if not EMAIL_RE.fullmatch(recipient) or len(recipient) > 254:
+        return jsonify({'error': 'Enter a valid registered Gmail alias.'}), 400
+    account = account_row(aid)
+    if recipient != account['email'].lower():
+        registered = db('GET', 'gmail_aliases', params={
+            'account_id': 'eq.' + aid,
+            'alias_email': 'eq.' + recipient,
+            'select': 'id', 'limit': '1'
+        })
+        if not registered:
+            return jsonify({'error': 'This alias is not registered under that Gmail.'}), 403
+
+    # Minimum interval limits repeated access; applied per admin session.
+    last = session.get('gmail_code_last_check', 0)
+    now = time.time()
+    if isinstance(last, (int, float)) and now - last < 3:
+        return jsonify({'error': 'Wait a few seconds and try again.'}), 429
+    session['gmail_code_last_check'] = now
+
+    try:
+        access_token = get_token(aid)
+        results = google_get(GMAIL_API + '/messages', access_token, {
+            'maxResults': 20,
+            'q': 'to:' + recipient + ' from:info@account.netflix.com newer_than:1d',
+        })
+        # Gmail returns newest messages first; still compare internalDate
+        # to avoid showing an expired code or a stale subject-language match.
+        checked = 0
+        for item in results.get('messages', [])[:20]:
+            checked += 1
+            message = google_get(GMAIL_API + '/messages/' + item['id'],
+                                 access_token, {'format': 'full'})
+            try:
+                received_at = int(message.get('internalDate', '0')) / 1000
+            except (ValueError, TypeError):
+                continue
+            if received_at > now + 60 or now - received_at > 15 * 60:
+                continue
+            header = {str(h.get('name', '')).lower(): h.get('value', '')
+                      for h in message.get('payload', {}).get('headers', [])}
+            sender = parseaddr(header.get('from', ''))[1].lower()
+            if sender != 'info@account.netflix.com':
+                continue
+            if message_kind(header.get('subject', '')) != kind:
+                continue
+            body = parse_mime_payload(message.get('payload', {}))
+            response_data = {
+                'kind': kind, 'subject': header.get('subject', ''),
+                'received_at': int(received_at),
+                'message_id': item['id'],
+                'account_id': aid,
+            }
+            if kind == 'household':
+                action = household_action(body['links'], kind)
+                if not action or not permitted_netflix_url(action.get('url', '')):
+                    continue
+                code, reason = fetch_official_household_code(action['url'])
+                response_data.update({
+                    'code': code,
+                    'household_link': action['url'] if not code else None,
+                    'notice': '' if code else reason,
+                })
+            else:
+                code = find_email_code(kind, body.get('html_text') or body['text'])
+                if not code:
+                    continue
+                response_data['code'] = code
+            result = jsonify(response_data)
+            result.headers['Cache-Control'] = 'private, no-store, max-age=0'
+            return result
+        return jsonify({'code': None,
+            'notice': 'No recent matching code (within 15 minutes) was found for this alias.'})
+    except (RuntimeError, requests.RequestException, InvalidToken, KeyError):
+        return jsonify({'error': 'Unable to read this Gmail right now. Check its connection.'}), 502

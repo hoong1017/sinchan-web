@@ -71,3 +71,11 @@
 .mail-inline-preview .btnlink{display:inline-flex;align-items:center}
 .mail-inline-preview small{display:block;font-size:11px;line-height:1.5}
 @media(max-width:700px){.mail-latest-code{font-size:25px;letter-spacing:3px}}
+
+/* Admin-only issuance screen for customer alias credentials. */
+.access-issued{width:min(100%,580px);display:grid;gap:14px}
+.access-issued h1{font-size:27px;margin:0}
+.access-issued p{margin:0}
+.access-issued input{width:100%;padding:14px;border-radius:9px;border:1px solid #575777;background:#0e111b;color:#f3eefe;font:600 15px/1.5 monospace}
+.access-issued .access-label{font-size:12px;color:#c7c1dd}
+.access-issued .primary{margin-top:10px}

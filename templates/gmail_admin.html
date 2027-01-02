@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Gmail Management — Sinchan</title>
-  <link rel="stylesheet" href="/static/gmail_admin.css?v=inline2">
+  <link rel="stylesheet" href="/static/gmail_admin.css?v=multi1">
   <!-- External script is required by this site's script-src 'self' CSP. -->
-  <script defer src="/static/gmail_admin_browser_v2.js"></script>
+  <script defer src="/static/gmail_admin_browser_v3.js"></script>
 </head>
 <body>
 <main class="wrap">
@@ -91,6 +91,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="return_view" id="alias-return-view" value="all">
             <div id="alias-selected-inputs"></div>
+            <button type="submit" class="small ghost" id="issue-selected-keys" formaction="/admin/gmail/aliases/customer-access/batch" disabled>Issue selected customer passwords (CSV)</button>
             <button type="submit" class="small ghost danger" id="delete-selected" disabled>Delete selected (<span id="selected-count">0</span>)</button>
           </form>
           <button type="button" class="small ghost" id="export-alias">Export CSV</button>
@@ -120,6 +121,19 @@
     </div>
   </section>
 
+  <section class="panel" id="customer-alias-access">
+    <h2>Customer Code Center access</h2>
+    <p>To let a customer use a Gmail alias in the <strong>original Code Center</strong>, issue a one-time customer password for that alias. The customer enters the Alias and Password in the existing fields; no new login or source selector. This password is separate from your master Google account password.</p>
+    <form method="post" action="/admin/gmail/aliases/customer-access" class="fields">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>Registered Gmail alias
+        <input id="customer-access-alias" name="alias" type="email" maxlength="254" autocomplete="off" required placeholder="example+58391@gmail.com">
+      </label>
+      <button type="submit" class="primary">Issue / Reset customer password</button>
+    </form>
+    <p class="muted">The new password is shown once after creation. Resetting it immediately invalidates the old one. Your customers do not need to open Gmail Management.</p>
+  </section>
+
   <div class="columns">
     <section class="panel">
       <h2>Generate aliases</h2>
@@ -141,7 +155,7 @@
 
     <section class="panel">
       <h2>Read Netflix emails</h2>
-      <p>Read Verification (6 digits), Sign-in (4 digits), and Household emails. Click Search mail to display codes automatically. Open a message only when you need the full email or original links.</p>
+      <p>Read English, Malay, Indonesian and Chinese Netflix mail. Verification (6 digits) and Sign-in (4 digits) display immediately; in Household mode, the latest Get Code link is checked for a 4-digit temporary code. The original email and links remain available.</p>
       <form id="gmail-search" class="fields">
         <label>Gmail
           <select name="account_id" id="search-account-id" required>
@@ -157,7 +171,7 @@
             <option value="all">All messages</option>
             <option value="verification">Verification · 6 digits</option>
             <option value="signin">Sign-in · 4 digits</option>
-            <option value="household">Household · Get Code link</option>
+            <option value="household">Household · 4-digit code</option>
           </select>
         </label>
         <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Get latest codes</button>
@@ -180,7 +194,8 @@
       <div class="mail-code-row">
         <div id="mail-reader-code" class="mail-code" hidden></div>
         <button type="button" id="mail-reader-copy-code" class="small ghost" hidden>Copy code</button>
-        <a id="mail-reader-household" class="primary btnlink" hidden target="_blank" rel="noopener noreferrer">Open Get Code link</a>
+        <button type="button" id="mail-reader-get-household-code" class="small primary" hidden>Get 4-digit code</button>
+        <a id="mail-reader-household" class="small ghost btnlink" hidden target="_blank" rel="noopener noreferrer">Open original Get Code link</a>
         <button type="button" id="mail-reader-copy" class="small ghost">Copy email + links</button>
       </div>
       <p class="muted mail-read-note" id="mail-reader-note">This preview displays email content and links without running scripts or loading remote images. External links open separately.</p>

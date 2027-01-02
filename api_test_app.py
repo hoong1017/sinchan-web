@@ -634,7 +634,10 @@ def private_response(response):
 @app.route("/get-code", methods=["GET", "POST"])
 @app.route("/api-test", methods=["GET", "POST"])
 def test_page():
-    configured = all(os.getenv(k) for k in ("FOURK_APP_KEY", "FOURK_APP_SECRET"))
+    legacy_configured = all(os.getenv(k) for k in ("FOURK_APP_KEY", "FOURK_APP_SECRET"))
+    gmail_configured = all(os.getenv(k) for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY",
+                                                   "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"))
+    configured = bool(legacy_configured or gmail_configured)
     error = result = elapsed = None
     kind = request.form.get("api_type", request.args.get("type", "verification"))
     if kind not in ("signin", "verification", "2"):
@@ -665,63 +668,78 @@ def test_page():
             elif len(email) > 254 or len(password) > 1024 or any(c in email + password for c in "\r\n"):
                 error = "Invalid account input."
             else:
-                started = time.monotonic()
-                try:
-                    if kind == "verification":
-                        data, error, raw_data = lookup_verification_with_retry(
-                            email, password, platform
-                        )
-                        if error and raw_data:
-                            message = provider_error_message(raw_data)
-                            if message:
-                                message = redact_diagnostic(message, [
-                                    os.environ["FOURK_APP_SECRET"], os.environ["FOURK_APP_KEY"],
-                                    email, password
-                                ])
-                                error += " Provider message: " + message
-                            data = {"response_structure": response_structure(raw_data)}
-                    elif kind == "signin":
-                        # Sign-In now performs real backend retries; no display-only delay.
-                        data, error, raw_data = lookup_signin_with_retry(
-                            email, password, platform
-                        )
-                        if error and raw_data:
-                            message = provider_error_message(raw_data)
-                            if message:
-                                message = redact_diagnostic(message, [
-                                    os.environ["FOURK_APP_SECRET"], os.environ["FOURK_APP_KEY"],
-                                    email, password
-                                ])
-                                error += " Provider message: " + message
-                            data = {"response_structure": response_structure(raw_data)}
+                # One existing form, one existing result area. For a registered
+                # Gmail alias, verify its issued customer password first.
+                # Unknown addresses retain the unchanged legacy lookup.
+                from gmail_customer_code import resolve_for_customer
+                handled, customer_code, customer_error = resolve_for_customer(
+                    email, password, kind
+                )
+                if handled:
+                    if customer_code:
+                        result = json.dumps([{"code": customer_code}])
                     else:
-                        payload = signed_payload(
-                            email + "----" + password,
-                            2,
-                            platform,
-                            os.environ["FOURK_APP_KEY"],
-                            os.environ["FOURK_APP_SECRET"]
-                        )
-                        data = query_provider(payload)
-                        data, error = household_selection(data)
+                        error = customer_error or "No matching recent code was found."
+                elif not legacy_configured:
+                    error = "This account's code service is not configured. Please contact support."
+                else:
+                    started = time.monotonic()
+                    try:
+                        if kind == "verification":
+                            data, error, raw_data = lookup_verification_with_retry(
+                                email, password, platform
+                            )
+                            if error and raw_data:
+                                message = provider_error_message(raw_data)
+                                if message:
+                                    message = redact_diagnostic(message, [
+                                        os.environ["FOURK_APP_SECRET"], os.environ["FOURK_APP_KEY"],
+                                        email, password
+                                    ])
+                                    error += " Provider message: " + message
+                                data = {"response_structure": response_structure(raw_data)}
+                        elif kind == "signin":
+                            # Sign-In now performs real backend retries; no display-only delay.
+                            data, error, raw_data = lookup_signin_with_retry(
+                                email, password, platform
+                            )
+                            if error and raw_data:
+                                message = provider_error_message(raw_data)
+                                if message:
+                                    message = redact_diagnostic(message, [
+                                        os.environ["FOURK_APP_SECRET"], os.environ["FOURK_APP_KEY"],
+                                        email, password
+                                    ])
+                                    error += " Provider message: " + message
+                                data = {"response_structure": response_structure(raw_data)}
+                        else:
+                            payload = signed_payload(
+                                email + "----" + password,
+                                2,
+                                platform,
+                                os.environ["FOURK_APP_KEY"],
+                                os.environ["FOURK_APP_SECRET"]
+                            )
+                            data = query_provider(payload)
+                            data, error = household_selection(data)
 
-                    result = json.dumps(data, ensure_ascii=False, indent=2) if data is not None else ""
-                    for value in (os.environ["FOURK_APP_SECRET"], os.environ["FOURK_APP_KEY"],
-                                  email + "----" + password, password):
-                        result = result.replace(value, "[redacted]")
-                except sqlite3.Error:
-                    error = "The code cache is unavailable. Please try again later."
-                except requests.RequestException:
-                    error = "API connection failed or timed out."
-                except ProviderHTTPError as exc:
-                    error = (
-                        "The provider rate limit was reached. Please wait before trying again."
-                        if exc.status_code == 429 else
-                        "The provider rejected the request or is temporarily unavailable."
-                    )
-                except (ValueError, TypeError, AttributeError):
-                    error = "The API returned an unexpected response."
-                elapsed = round(time.monotonic() - started, 2)
+                        result = json.dumps(data, ensure_ascii=False, indent=2) if data is not None else ""
+                        for value in (os.environ["FOURK_APP_SECRET"], os.environ["FOURK_APP_KEY"],
+                                      email + "----" + password, password):
+                            result = result.replace(value, "[redacted]")
+                    except sqlite3.Error:
+                        error = "The code cache is unavailable. Please try again later."
+                    except requests.RequestException:
+                        error = "API connection failed or timed out."
+                    except ProviderHTTPError as exc:
+                        error = (
+                            "The provider rate limit was reached. Please wait before trying again."
+                            if exc.status_code == 429 else
+                            "The provider rejected the request or is temporarily unavailable."
+                        )
+                    except (ValueError, TypeError, AttributeError):
+                        error = "The API returned an unexpected response."
+                    elapsed = round(time.monotonic() - started, 2)
     codes = []
     if result and not error:
         try:

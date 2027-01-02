@@ -7,6 +7,7 @@ import re
 import secrets
 import time
 from datetime import datetime, timezone
+from email.utils import parseaddr
 from urllib.parse import urlencode, urlsplit
 
 import requests
@@ -14,6 +15,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
 from gmail_mail_content import (MESSAGE_ID_RE, message_kind, parse_mime_payload,
                                 find_email_code, household_action, copyable_message)
+from gmail_household_page import fetch_official_household_code
 
 bp = Blueprint('gmail_manager', __name__)
 GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -496,7 +498,8 @@ def read_message():
     """Read one authorized Gmail message. Admin-only; never a public code API.
 
     The browser gets a safe HTML preview plus each original clickable HTTP(S)
-    link (including Household Get Code). We never follow links server-side.
+    link (including Household Get Code). An optional separate, CSRF-protected
+    administrator action can resolve *only* genuine Netflix HTTPS URLs.
     """
     admin_required()
     aid = request.args.get('account_id', '').strip()
@@ -535,3 +538,45 @@ def read_message():
     except (RuntimeError, requests.RequestException, InvalidToken, KeyError) as exc:
         # Do not expose OAuth tokens or link-query secrets in server logs.
         return jsonify({'error': str(exc)}), 502
+
+
+@bp.route('/admin/gmail/household-code', methods=['POST'])
+def read_household_code():
+    """Resolve the latest Netflix temporary code on a deliberate admin action.
+
+    The URL is never accepted from the browser. Instead, the server obtains the
+    authorized Gmail email, extracts its Netflix Get Code link, then validates
+    the HTTPS destination and all redirects before reading the response.
+    """
+    admin_required()
+    secure_post()
+    aid = request.form.get('account_id', '').strip()
+    message_id = request.form.get('message_id', '').strip()
+    if not MESSAGE_ID_RE.fullmatch(message_id):
+        abort(400)
+    account_row(aid)
+    try:
+        token = get_token(aid)
+        mail = google_get(GMAIL_API + '/messages/' + message_id, token,
+                          {'format': 'full'})
+        payload = mail.get('payload', {})
+        headers = {str(h.get('name','')).casefold():h.get('value','')
+                   for h in payload.get('headers', [])}
+        if message_kind(headers.get('subject', '')) != 'household':
+            return jsonify({'code': None, 'reason': 'Not a Household email.'}),400
+        sender = parseaddr(headers.get('from', ''))[1].lower()
+        sender_domain = sender.rsplit('@', 1)[-1]
+        if sender_domain != 'netflix.com' and not sender_domain.endswith('.netflix.com'):
+            return jsonify({'code': None, 'reason': 'Sender was not recognized as Netflix.'}),400
+        body = parse_mime_payload(payload)
+        action = household_action(body['links'], 'household')
+        if not action:
+            return jsonify({'code':None, 'reason':'No Get Code link was found.'})
+        code, reason = fetch_official_household_code(action['url'])
+        result = jsonify({'code':code, 'reason':reason})
+        result.headers['Cache-Control'] = 'private, no-store, max-age=0'
+        result.headers['X-Content-Type-Options'] = 'nosniff'
+        return result
+    except (RuntimeError, requests.RequestException, InvalidToken, KeyError):
+        # Never include authorization credentials or message-link tokens.
+        return jsonify({'code':None, 'reason':'Unable to read the linked code page.'}),502

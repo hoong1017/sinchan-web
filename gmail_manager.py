@@ -198,14 +198,77 @@ def dashboard():
         return redirect(url_for('gmail_manager.login'))
     error = None
     accounts = []
-    aliases = []
     try:
-        accounts = db('GET','gmail_accounts',params={'select':'id,email,status,created_at','order':'created_at.desc','limit':'100'})
-        aliases = db('GET','gmail_aliases',params={'select':'id,account_id,alias_email,label,created_at','order':'created_at.desc','limit':'1000'})
-    except (RuntimeError,requests.RequestException) as exc:
+        accounts = db('GET', 'gmail_accounts', params={
+            'select': 'id,email,status,created_at',
+            'order': 'created_at.desc',
+            'limit': '100',
+        })
+    except (RuntimeError, requests.RequestException) as exc:
         error = str(exc)
-    return render_template('gmail_admin.html', accounts=accounts,aliases=aliases,
-                           csrf_token=csrf(),error=error)
+    # Aliases are now loaded on demand, with server pagination. The dashboard
+    # never downloads every Gmail's aliases just to display a collapsed list.
+    return render_template('gmail_admin.html', accounts=accounts,
+                           csrf_token=csrf(), error=error)
+
+
+@bp.route('/admin/gmail/aliases/list', methods=['GET'])
+def list_aliases():
+    """Paginated, authorized alias browser for one parent Gmail or all parents.
+
+    Read only. Accounts/alias records are never disclosed to public visitors.
+    The optional `limit=0` allows efficient count-only requests.
+    """
+    admin_required()
+    account_id = request.args.get('account_id', '').strip()
+    if account_id and not re.fullmatch(r'[0-9a-f\-]{36}', account_id):
+        abort(400)
+    query = request.args.get('q', '').strip()
+    # Keep PostgREST filter syntax out of user-controlled query fragments.
+    if len(query) > 120 or (query and not re.fullmatch(r'[a-zA-Z0-9@+._\-]+', query)):
+        abort(400)
+    sort = request.args.get('sort', 'newest')
+    orders = {'newest': 'created_at.desc', 'oldest': 'created_at.asc', 'az': 'alias_email.asc'}
+    if sort not in orders:
+        abort(400)
+    try:
+        limit = int(request.args.get('limit', '50'))
+        offset = int(request.args.get('offset', '0'))
+    except ValueError:
+        abort(400)
+    if not 0 <= limit <= 100 or not 0 <= offset <= 100000:
+        abort(400)
+    base = config('SUPABASE_URL').rstrip('/')
+    key = config('SUPABASE_SERVICE_ROLE_KEY')
+    if not base or not key:
+        return jsonify({'error': 'Supabase is not configured'}), 503
+    headers = {'apikey': key, 'Prefer': 'count=exact'}
+    if not key.startswith('sb_secret_'):
+        headers['Authorization'] = 'Bearer ' + key
+    params = {
+        'select': 'id,account_id,alias_email,label,created_at',
+        'order': orders[sort], 'limit': limit, 'offset': offset,
+    }
+    if account_id:
+        params['account_id'] = 'eq.' + account_id
+    if query:
+        params['alias_email'] = 'ilike.*' + query + '*'
+    try:
+        response = requests.get(base + '/rest/v1/gmail_aliases',
+                                headers=headers, params=params, timeout=12)
+        if not response.ok:
+            current_app.logger.warning('Gmail aliases list failed with status %s', response.status_code)
+            raise RuntimeError('Could not load aliases (%d)' % response.status_code)
+        rows = response.json()
+        # Prefer count=exact returns Content-Range: 0-49/123 or */0.
+        range_text = response.headers.get('Content-Range', '')
+        count_text = range_text.rsplit('/', 1)[-1] if '/' in range_text else ''
+        total = int(count_text) if count_text.isdigit() else len(rows)
+        result = jsonify({'aliases': rows, 'total': total, 'limit': limit, 'offset': offset})
+        result.headers['Cache-Control'] = 'private, no-store'
+        return result
+    except (RuntimeError, requests.RequestException, ValueError) as exc:
+        return jsonify({'error': str(exc)}), 502
 
 
 @bp.route('/admin/gmail/connect', methods=['GET', 'POST'])
@@ -368,7 +431,7 @@ def add_aliases():
             )
     except (RuntimeError, requests.RequestException) as exc:
         return render_template('gmail_error.html', error=str(exc)), 400
-    return redirect(url_for('gmail_manager.dashboard', generated=created))
+    return redirect(url_for('gmail_manager.dashboard', generated=created, view=aid))
 
 
 @bp.route('/admin/gmail/aliases/delete', methods=['POST'])
@@ -391,7 +454,10 @@ def delete_aliases():
             deleted += len(rows)
     except (RuntimeError, requests.RequestException) as exc:
         return render_template('gmail_error.html', error=str(exc)), 400
-    return redirect(url_for('gmail_manager.dashboard', deleted=deleted))
+    view = request.form.get('return_view', '').strip()
+    if view != 'all' and not re.fullmatch(r'[0-9a-f\-]{36}', view):
+        view = ''
+    return redirect(url_for('gmail_manager.dashboard', deleted=deleted, view=view))
 
 
 @bp.route('/admin/gmail/search',methods=['GET'])

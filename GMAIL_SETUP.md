@@ -1,38 +1,27 @@
-# Gmail Manager — Simplified (Google sign-in)
+# Gmail Manager — real Gmail, one-step Google authorization
 
-**No new password or separately generated encryption/session key.** Existing Google OAuth and Supabase credentials are used for private, domain-separated encryption and stable session signing (when the existing `SINCHAN_SESSION_SECRET` or `FOURK_APP_SECRET` is absent).
+No simulated mail and no separate administrator login form. Google OAuth is still required, because real Gmail access cannot be safely provided without authenticating the account owner.
 
-## Required setup (only ONE new variable)
+## Environment variables (already configured)
 
-In Vercel → Project → Settings → Environment Variables set:
+- `GMAIL_ADMIN_EMAIL`: exact Google address allowed to administer the system
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+- `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
 
-- `GMAIL_ADMIN_EMAIL` = the exact Google address YOU will use to sign in as administrator (for example: `yourname@gmail.com`). Choose an address you control. This is an **allowlist**, not a password.
+Google callback: `https://sinchan-web.vercel.app/gmail/callback`. Use the existing secret key environment variable if present; otherwise app code derives a signing key from existing private server secrets. Never expose server secrets to users.
 
-The five values already configured must stay:
+## Getting started
 
-- `SUPABASE_URL` (base project URL)
-- `SUPABASE_SERVICE_ROLE_KEY` (private backend key, never in frontend)
-- `GOOGLE_CLIENT_ID`
-- `GOOGLE_CLIENT_SECRET`
-- `GOOGLE_REDIRECT_URI=https://sinchan-web.vercel.app/gmail/callback`
+1. Deploy this ZIP (back up the previous code). The Supabase migration was already run earlier.
+2. Open `https://sinchan-web.vercel.app/admin/gmail`. The site redirects directly to Google's official sign-in and Gmail read-only authorization, without a second login form.
+3. Sign in with the exact address set in `GMAIL_ADMIN_EMAIL`, then approve. This also connects the first Gmail inbox for real use.
+4. On the management page, click `Connect Gmail` to connect more Gmail inboxes. Generate aliases and search authorized mail metadata.
+5. If you see `Access blocked: app not verified`, confirm the Google Cloud OAuth Audience contains the Gmail as Test User. Google Gmail readonly is a restricted scope; external production use may require verification.
 
-Keep any existing `SINCHAN_SESSION_SECRET` or `FOURK_APP_SECRET` unchanged. `GMAIL_ADMIN_PASSWORD` and `GMAIL_TOKEN_ENCRYPTION_KEY` are **not required** in this edition.
+## Security
 
-## Database
+The admin address is verified using Google's signed identity token via its token verification endpoint. All Gmail tokens remain encrypted on the server and only selected authorized Gmail accounts can be queried. Access to email contents and login codes is NOT available in this release; only header metadata. Do not deploy a no-authorization version of the real mailbox manager publicly.
 
-You already ran `migrations/001_gmail_oauth.sql` in Supabase. Do not rerun or reset the database.
+## Troubleshooting
 
-## Deploy
-
-Publish the new ZIP code to the SAME Vercel project after making a backup. Redeploy after environment changes. Navigate to `/admin/gmail/login`, click **Sign in with Google** and select the account matching `GMAIL_ADMIN_EMAIL`. When prompted, grant permission to see your basic email identity. Then from the admin page click **Connect Gmail** and grant read-only Gmail access. This is a separate Google authorization step.
-
-The Google OAuth client must still have `https://sinchan-web.vercel.app/gmail/callback` in its authorized redirect URIs.
-
-## Security and limitations
-
-- Google identity is checked server-side against Google's token verification endpoint and the admin email allowlist. Customers cannot sign in just by knowing an alias.
-- Gmail refresh/access tokens are encrypted with a stable key derived from existing private backend credentials. **Changing either `GOOGLE_CLIENT_SECRET` or `SUPABASE_SERVICE_ROLE_KEY` will make saved Gmail tokens unreadable until reconnected**; keep them stable and never expose them publicly.
-- All management operations require authenticated administrator sessions and CSRF checks. Access to the Gmail mailbox is limited to email metadata, not email body or OTP extraction.
-- Existing customer pages are not modified to retrieve Gmail verification codes. Public arbitrary-alias code retrieval is not enabled.
-- The login relies on Google OAuth; an OAuth app in Testing requires the administrator added as a test user. Production may require app verification for Gmail read-only scope.
-- Admin sessions follow Flask signed-cookie semantics; use Vercel WAF/rate limiting for production hardening.
+If authorization fails, make sure the callback URI is exact and the admin email matches. If the app sends you through the Google login again after consent, check the cookie signing configuration and Vercel environment variables.

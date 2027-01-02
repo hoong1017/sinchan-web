@@ -86,3 +86,17 @@
 .netflix-modal-actions button{flex:1}
 .account-row>[data-edit-netflix]{margin:6px;white-space:nowrap}
 @media(max-width:640px){.account-row{flex-wrap:wrap}.account-row>[data-edit-netflix]{margin-left:14px}}
+
+
+/* V7: four task-oriented tabs, with admin-visible encrypted password display. */
+.admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 10px}
+.admin-tab{background:#161726;border:1px solid #39374f;color:#c5bfda;padding:13px 10px;border-radius:12px;font-weight:750;white-space:normal;cursor:pointer}
+.admin-tab.is-active{background:linear-gradient(120deg,#9d7af4,#7852db);border-color:#c8a9ff;color:#110f20}
+.admin-tab:focus-visible{outline:2px solid #cbb3ff;outline-offset:2px}
+.admin-password-note{font-size:12px;margin:5px 0 17px}
+.account-netflix-line{display:inline-flex;gap:6px;flex-wrap:wrap;color:#c4bed5;font-size:12px}
+.account-netflix-line strong{font-weight:750;color:#e4d9ff;word-break:break-all;font-size:12px}
+#alias-table .alias-password-cell{color:#dfd0ff;font:700 12px/1.5 ui-monospace,Consolas,monospace;white-space:nowrap}
+#alias-table .alias-password-cell:not(.js-password){font:500 12px/1.4 system-ui,sans-serif;color:#a7a0ba}
+.conceal-admin-passwords .js-password{filter:blur(7px);user-select:none}
+@media(max-width:650px){.admin-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-tab{font-size:12px;padding:12px 7px}.account-netflix-line{width:100%}}

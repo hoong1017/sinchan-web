@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Gmail Management — Sinchan</title>
-  <link rel="stylesheet" href="/static/gmail_admin.css">
-  <script defer src="/static/gmail_admin.js"></script>
+  <link rel="stylesheet" href="/static/gmail_admin.css?v=multi1">
+  <!-- External script is required by this site's script-src 'self' CSP. -->
+  <script defer src="/static/gmail_admin_browser_v3.js"></script>
 </head>
 <body>
 <main class="wrap">
@@ -14,15 +15,15 @@
     <div>
       <div class="eyebrow">SINCHAN SHOP · PRIVATE CONTROL PANEL</div>
       <h1>Gmail <em>Management</em></h1>
-      <p>Manage Gmail authorizations and plus-alias addresses.</p>
+      <p>Manage Gmail connections and aliases by parent account.</p>
     </div>
     <form method="post" action="/admin/gmail/logout">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="ghost">Log out</button>
+      <button class="ghost" type="submit">Log out</button>
     </form>
   </header>
 
-  {% if error %}<p class="error panel">{{ error }} — complete the database migration and environment variables.</p>{% endif %}
+  {% if error %}<p class="error panel">{{ error }} — check database access and environment variables.</p>{% endif %}
   {% if request.args.get('connected') %}<p class="success panel">Gmail connected successfully.</p>{% endif %}
   {% if request.args.get('generated') %}<p class="success panel">Successfully generated {{ request.args.get('generated')|int }} random 5-digit aliases.</p>{% endif %}
   {% if request.args.get('deleted') %}<p class="success panel">Deleted {{ request.args.get('deleted')|int }} alias records.</p>{% endif %}
@@ -30,47 +31,103 @@
 
   <div class="stats">
     <section class="panel"><small>Gmail accounts</small><strong>{{ accounts|length }}</strong></section>
-    <section class="panel"><small>Registered aliases</small><strong>{{ aliases|length }}</strong></section>
+    <section class="panel"><small>Registered aliases</small><strong id="total-alias-count">—</strong></section>
     <section class="panel"><small>Connected</small><strong>{{ accounts|selectattr('status','equalto','connected')|list|length }}</strong></section>
   </div>
 
-  <section class="panel">
+  <section class="panel" id="accounts-panel">
     <div class="section-heading">
-      <div><h2>Connected accounts</h2><p>Each Gmail is connected once. Every plus alias arrives in its parent inbox.</p></div>
+      <div><h2>Gmail accounts</h2><p>Click an account to manage only its aliases.</p></div>
       <a class="primary btnlink" href="/admin/gmail/connect">+ Connect Gmail</a>
     </div>
-    <div class="scroll">
-      <table>
-        <thead><tr><th>Account</th><th>Status</th><th>Aliases</th><th>Action</th></tr></thead>
-        <tbody>
-          {% for a in accounts %}
-          <tr>
-            <td><b>{{ a.email }}</b></td>
-            <td><span class="status {{ 'ok' if a.status=='connected' else 'warn' }}">{{ a.status }}</span></td>
-            <td>{{ aliases|selectattr('account_id','equalto',a.id)|list|length }}</td>
-            <td>
-              <form method="post" action="/admin/gmail/reconnect/{{ a.id }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="small ghost">Reconnect</button>
-              </form>
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="4" class="muted">No Gmail connected yet. Click Connect Gmail to begin.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div class="account-list" id="account-list">
+      {% for a in accounts %}
+      <div class="account-row" data-account-row="{{ a.id }}">
+        <button type="button" class="account-open" data-open-account="{{ a.id }}" data-account-email="{{ a.email }}" aria-label="View aliases for {{ a.email }}">
+          <span class="account-symbol" aria-hidden="true">@</span>
+          <span class="account-content">
+            <strong>{{ a.email }}</strong>
+            <span class="account-subline"><span class="status {{ 'ok' if a.status=='connected' else 'warn' }}">{{ a.status }}</span><span class="alias-count" data-alias-count-for="{{ a.id }}">Loading aliases…</span></span>
+          </span>
+          <span class="account-chevron" aria-hidden="true">›</span>
+        </button>
+        <form method="post" action="/admin/gmail/reconnect/{{ a.id }}" class="account-reconnect">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="small ghost" type="submit">Reconnect</button>
+        </form>
+      </div>
+      {% else %}
+      <p class="muted">No Gmail connected yet. Click Connect Gmail to begin.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel" id="alias-panel">
+    <div class="section-heading alias-section-top">
+      <div>
+        <h2 id="alias-panel-title">All Aliases</h2>
+        <p id="alias-panel-description">All Gmail aliases in one place. Hidden by default.</p>
+      </div>
+      <button type="button" class="ghost" id="toggle-all-aliases" aria-expanded="false" aria-controls="alias-browser">Show All Aliases</button>
+    </div>
+
+    <div id="alias-browser" hidden>
+      <div class="alias-toolbar">
+        <label>Search alias
+          <input type="search" id="alias-filter" placeholder="Search email or 5-digit number" autocomplete="off" maxlength="120">
+        </label>
+        <label>Sort
+          <select id="alias-sort">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="az">A–Z</option>
+          </select>
+        </label>
+      </div>
+      <div class="alias-summary">
+        <span id="alias-result-count" aria-live="polite">Loading aliases…</span>
+        <div class="alias-actions">
+          <form id="alias-bulk-form" method="post" action="/admin/gmail/aliases/delete">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="return_view" id="alias-return-view" value="all">
+            <div id="alias-selected-inputs"></div>
+            <button type="submit" class="small ghost danger" id="delete-selected" disabled>Delete selected (<span id="selected-count">0</span>)</button>
+          </form>
+          <button type="button" class="small ghost" id="export-alias">Export CSV</button>
+          <button type="button" class="small ghost" id="close-alias-browser">Hide</button>
+        </div>
+      </div>
+      <p class="muted alias-warning">Select All applies to the <b>current page only</b>. Deleting an alias removes the manager record, not Gmail delivery.</p>
+      <div class="scroll">
+        <table id="alias-table">
+          <thead><tr>
+            <th class="check-cell"><input type="checkbox" id="select-all-aliases" aria-label="Select all aliases on this page" disabled></th>
+            <th>Alias address</th>
+            <th>Parent Gmail</th>
+            <th>Label</th>
+            <th>Action</th>
+          </tr></thead>
+          <tbody id="alias-results"><tr><td colspan="5" class="muted">Choose a Gmail or click Show All Aliases.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="alias-pagination">
+        <span id="alias-page-details" class="muted">—</span>
+        <div class="alias-page-buttons">
+          <button type="button" class="small ghost" id="alias-page-prev" disabled>Previous</button>
+          <button type="button" class="small ghost" id="alias-page-next" disabled>Next</button>
+        </div>
+      </div>
     </div>
   </section>
 
   <div class="columns">
     <section class="panel">
       <h2>Generate aliases</h2>
-      <p>Random five-digit numbers, e.g. <b>example+58291@gmail.com</b>. No sequential numbering or prefix.</p>
-      <form method="post" action="/admin/gmail/aliases" class="fields">
+      <p>Unique random 5-digit numbers, e.g. <b>example+58291@gmail.com</b>.</p>
+      <form method="post" action="/admin/gmail/aliases" class="fields" id="generate-alias-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label>Parent Gmail
-          <select name="account_id" required>
+          <select name="account_id" id="generate-account-id" required>
             <option value="">Choose account</option>
             {% for a in accounts %}<option value="{{ a.id }}">{{ a.email }}</option>{% endfor %}
           </select>
@@ -78,16 +135,16 @@
         <label>How many aliases? (max 200 per batch)
           <input type="number" name="count" min="1" max="200" value="100" required>
         </label>
-        <button class="primary" {% if not accounts %}disabled{% endif %}>Generate random aliases</button>
+        <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Generate random aliases</button>
       </form>
     </section>
 
     <section class="panel">
-      <h2>Search inbox metadata</h2>
-      <p>Search a managed alias. Only message headers are displayed, never email bodies.</p>
+      <h2>Read Netflix emails</h2>
+      <p>Read English, Malay, Indonesian and Chinese Netflix mail. Verification (6 digits) and Sign-in (4 digits) display immediately; in Household mode, the latest Get Code link is checked for a 4-digit temporary code. The original email and links remain available.</p>
       <form id="gmail-search" class="fields">
         <label>Gmail
-          <select name="account_id" required>
+          <select name="account_id" id="search-account-id" required>
             <option value="">Choose account</option>
             {% for a in accounts %}<option value="{{ a.id }}">{{ a.email }}</option>{% endfor %}
           </select>
@@ -95,64 +152,50 @@
         <label>Alias (leave blank for recent mail)
           <input name="alias" type="email" placeholder="example+58291@gmail.com">
         </label>
-        <button class="primary" {% if not accounts %}disabled{% endif %}>Search mail</button>
+        <label>Message type
+          <select id="mail-kind-filter">
+            <option value="all">All messages</option>
+            <option value="verification">Verification · 6 digits</option>
+            <option value="signin">Sign-in · 4 digits</option>
+            <option value="household">Household · 4-digit code</option>
+          </select>
+        </label>
+        <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Get latest codes</button>
       </form>
       <div id="search-result" aria-live="polite"></div>
     </section>
   </div>
 
-  <section class="panel">
+  <section class="panel mail-reader" id="mail-reader" hidden>
     <div class="section-heading">
       <div>
-        <h2>Aliases</h2>
-        <p>Registered addresses: {{ aliases|length }} shown (up to 1,000).</p>
+        <div class="eyebrow">PRIVATE EMAIL VIEWER</div>
+        <h2 id="mail-reader-subject">Email message</h2>
+        <p id="mail-reader-details"></p>
       </div>
-      <div class="alias-actions">
-        <form id="alias-bulk-form" method="post" action="/admin/gmail/aliases/delete">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit" class="small ghost danger" id="delete-selected" disabled>
-            Delete selected (<span id="selected-count">0</span>)
-          </button>
-        </form>
-        <button id="export-alias" class="ghost">Export CSV</button>
-      </div>
+      <button class="small ghost" id="mail-reader-close" type="button">Close</button>
     </div>
-    <p class="muted">Deleting an alias removes it from this manager only. Gmail will still receive messages sent to its +address.</p>
-    <div class="scroll">
-      <table id="alias-table">
-        <thead>
-          <tr>
-            <th data-export="ignore"><input type="checkbox" id="select-all-aliases" aria-label="Select all listed aliases" {% if not aliases %}disabled{% endif %}></th>
-            <th>Alias address</th>
-            <th>Parent account</th>
-            <th>Label</th>
-            <th data-export="ignore">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for a in aliases %}
-          <tr>
-            <td data-export="ignore"><input type="checkbox" class="alias-checkbox" name="alias_ids" value="{{ a.id }}" form="alias-bulk-form" aria-label="Select {{ a.alias_email }}"></td>
-            <td>{{ a.alias_email }}</td>
-            <td>{% for parent in accounts %}{% if parent.id == a.account_id %}{{ parent.email }}{% endif %}{% endfor %}</td>
-            <td>{{ a.label or '—' }}</td>
-            <td data-export="ignore">
-              <form method="post" action="/admin/gmail/aliases/delete" data-delete-single="true" data-alias="{{ a.alias_email }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input type="hidden" name="alias_ids" value="{{ a.id }}">
-                <button type="submit" class="small ghost danger">Delete</button>
-              </form>
-            </td>
-          </tr>
-          {% else %}
-          <tr><td colspan="5" class="muted">No aliases yet.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div id="mail-reader-status" aria-live="polite"></div>
+    <div id="mail-reader-body" hidden>
+      <div class="mail-code-row">
+        <div id="mail-reader-code" class="mail-code" hidden></div>
+        <button type="button" id="mail-reader-copy-code" class="small ghost" hidden>Copy code</button>
+        <button type="button" id="mail-reader-get-household-code" class="small primary" hidden>Get 4-digit code</button>
+        <a id="mail-reader-household" class="small ghost btnlink" hidden target="_blank" rel="noopener noreferrer">Open original Get Code link</a>
+        <button type="button" id="mail-reader-copy" class="small ghost">Copy email + links</button>
+      </div>
+      <p class="muted mail-read-note" id="mail-reader-note">This preview displays email content and links without running scripts or loading remote images. External links open separately.</p>
+      <div class="mail-body-preview" id="mail-reader-html" hidden></div>
+      <pre id="mail-reader-text" class="mail-plain" hidden></pre>
+      <div id="mail-reader-links-wrap" hidden>
+        <h3>Original links in email</h3>
+        <p class="muted">Check the destination domain before opening an email link.</p>
+        <div id="mail-reader-links"></div>
+      </div>
     </div>
   </section>
 
-  <footer>Admin access only · Tokens encrypted before storage · OAuth read-only</footer>
+  <footer>Admin access only · Mailbox tokens kept server-side · Gmail read-only permission</footer>
 </main>
 </body>
 </html>

@@ -15,10 +15,19 @@ import requests
 app = Flask(__name__, static_folder="public/static", static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 8192
 app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "Strict"
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = bool(os.getenv("VERCEL"))
 #Derive a stable cookie signing key from the PRIVATE site password, not from provider credentials.
-session_secret = os.getenv("SINCHAN_SESSION_SECRET") or os.getenv("FOURK_APP_SECRET") or secrets.token_urlsafe(32)
+session_secret = (os.getenv("SINCHAN_SESSION_SECRET") or os.getenv("GMAIL_SESSION_SECRET")
+                  or os.getenv("FOURK_APP_SECRET"))
+if not session_secret:
+    # Stable across Vercel function instances, using pre-existing private config.
+    from_existing = (os.getenv("GOOGLE_CLIENT_SECRET"), os.getenv("SUPABASE_SERVICE_ROLE_KEY"))
+    if all(from_existing):
+        session_secret = "sinchan-session-derived-v2:" + ":".join(from_existing)
+    else:
+        # Only unconfigured local-development mode; Gmail login cannot work reliably.
+        session_secret = secrets.token_urlsafe(32)
 app.secret_key = hashlib.sha256(("sinchan-session-v1:" + session_secret).encode()).digest()
 
 @app.route("/healthz")

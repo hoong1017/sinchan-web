@@ -1,6 +1,9 @@
 """Vercel Flask entrypoint for the integrated Sinchan Shop customer portal."""
 from flask import redirect, render_template, url_for
 from api_test_app import app
+from gmail_manager import bp as gmail_bp
+
+app.register_blueprint(gmail_bp)
 
 
 @app.route("/")

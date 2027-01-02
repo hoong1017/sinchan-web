@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Gmail Management — Sinchan</title>
-  <link rel="stylesheet" href="/static/gmail_admin.css?v=admin-tabs-v7">
+  <link rel="stylesheet" href="/static/gmail_admin.css?v=admin-accounts-v8">
   <!-- External script is required by this site's script-src 'self' CSP. -->
-  <script defer src="/static/gmail_admin_browser_v5.js?v=password-view-v7"></script>
+  <script defer src="/static/gmail_admin_browser_v6.js?v=mail-select-v8"></script>
 </head>
 <body>
 <main class="wrap">
@@ -27,6 +27,7 @@
   {% if request.args.get('connected') %}<p class="success panel">Gmail connected successfully.</p>{% endif %}
   {% if request.args.get('generated') %}<p class="success panel">Successfully generated {{ request.args.get('generated')|int }} random 5-digit aliases.</p>{% endif %}
   {% if request.args.get('deleted') %}<p class="success panel">Deleted {{ request.args.get('deleted')|int }} alias records.</p>{% endif %}
+  {% if request.args.get('account_deleted') %}<p class="success panel">Gmail removed from the manager. Its aliases, password records and authorization tokens were removed.</p>{% endif %}
   {% if request.args.get('manually_added') %}<p class="success panel">Manual alias registered with its Netflix password.</p>{% endif %}
   {% if request.args.get('password_saved') %}<p class="success panel">Netflix password verifier saved for the selected address.</p>{% endif %}
   {% if request.args.get('passwords_assigned') %}<p class="success panel">Password set for {{ request.args.get('passwords_assigned')|int }} aliases.</p>{% endif %}
@@ -70,6 +71,9 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="small ghost" type="submit">Reconnect</button>
         </form>
+        <button type="button" class="small ghost danger" data-delete-gmail
+          data-account-id="{{ a.id }}" data-account-email="{{ a.email }}"
+          aria-label="Remove Gmail {{ a.email }} from this manager">Delete</button>
       </div>
       {% else %}
       <p class="muted">No Gmail connected yet. Click Connect Gmail to begin.</p>
@@ -212,9 +216,12 @@
             {% for a in accounts %}<option value="{{ a.id }}">{{ a.email }}</option>{% endfor %}
           </select>
         </label>
-        <label>Alias (leave blank for recent mail)
-          <input name="alias" type="email" placeholder="example+58291@gmail.com">
+        <label>Recipient / Alias
+          <select name="alias" id="search-alias-select" aria-describedby="search-alias-help" disabled>
+            <option value="">Choose a Gmail first</option>
+          </select>
         </label>
+        <p class="muted alias-choice-help" id="search-alias-help">Choose all recent mail, the main Gmail address, or one registered alias. No typing needed.</p>
         <label>Message type
           <select id="mail-kind-filter">
             <option value="all">All messages</option>
@@ -257,6 +264,24 @@
   </section>
 
   </div>
+
+  <dialog id="delete-gmail-dialog" class="netflix-modal">
+    <form method="post" action="/admin/gmail/accounts/delete" class="fields" id="delete-gmail-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="account_id" id="delete-gmail-account-id">
+      <h2>Delete Gmail from Manager?</h2>
+      <p id="delete-gmail-address" class="delete-gmail-address"></p>
+      <p class="muted">This removes this Gmail connection, its authorization tokens, all registered aliases, and their saved Netflix passwords from the manager. This action cannot be undone. It does <strong>not</strong> delete the real Gmail account or its emails.</p>
+      <label>Type the <strong>full Gmail address</strong> to confirm
+        <input type="email" id="delete-gmail-confirm-email" name="confirm_email" required autocomplete="off" spellcheck="false" placeholder="name@gmail.com">
+      </label>
+      <p class="error" id="delete-gmail-error" role="alert" hidden>Email does not match.</p>
+      <div class="netflix-modal-actions">
+        <button type="button" class="ghost" id="close-delete-gmail-dialog">Cancel</button>
+        <button type="submit" class="ghost danger">Delete Gmail</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="edit-netflix-dialog" class="netflix-modal">
     <form method="post" action="/admin/gmail/netflix-password" class="fields" id="edit-netflix-form">

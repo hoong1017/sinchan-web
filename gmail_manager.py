@@ -423,11 +423,24 @@ def connect():
     return response
 
 
-@bp.route('/admin/gmail/reconnect/<account_id>',methods=['POST'])
+@bp.route('/admin/gmail/reconnect/<account_id>', methods=['GET', 'POST'])
 def reconnect(account_id):
-    admin_required(); secure_post()
-    account_row(account_id)
-    return do_oauth_start(account_id)
+    """Start Google OAuth for this *existing* mailbox.
+
+    This route supports a direct GET navigation like Connect Gmail. Some
+    browsers / proxies block or mis-handle a POST -> external OAuth redirect.
+    GET only creates signed OAuth state in the administrator's session; the
+    mailbox record itself is not changed until Google callback succeeds.
+    Existing POST forms are accepted with the original CSRF protection.
+    """
+    admin_required()
+    if request.method == 'POST':
+        secure_post()
+    account_row(account_id)  # do not allow arbitrary/unregistered targets
+    current_app.logger.info('Gmail Reconnect OAuth requested (%s)', request.method)
+    response = do_oauth_start(account_id)
+    response.headers['Cache-Control'] = 'no-store, private'
+    return response
 
 
 

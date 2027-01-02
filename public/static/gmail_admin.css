@@ -108,3 +108,30 @@
 #search-alias-select{min-width:0;max-width:100%}
 #delete-gmail-form .ghost.danger{color:#ffc8d3;border-color:#b75d6a}
 @media(max-width:750px){.account-row>[data-delete-gmail]{margin-left:12px}}
+
+
+/* V9: direct-recipient search, quick alias creation and a 30-minute recent list. */
+.alias-quick-create{background:#18182a;border:1px solid #4c426b;border-radius:12px;padding:15px;margin:17px 0}
+.quick-generate-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.quick-generate-form label{flex:1 1 220px;display:grid;gap:7px;font-size:12px;color:#cbc5dd}
+.quick-generate-form select,.quick-generate-form input{width:100%;min-width:0}
+.quick-generate-form button{min-height:42px;white-space:nowrap}
+.alias-quick-create>p{font-size:12px;margin:9px 0 0}
+.recent-alias-box{border:1px solid #39334d;border-radius:12px;padding:16px;margin:15px 0;background:#111421}
+.recent-alias-box .section-heading{margin-bottom:12px}
+.recent-alias-box h3{font-size:15px;margin:0 0 6px}
+.recent-alias-box .section-heading p{font-size:12px;margin:0}
+.recent-time-badge{display:inline-block;padding:3px 7px;border:1px solid #5b4c8c;border-radius:100px;font:500 10px/1.5 system-ui,sans-serif;color:#c9b9ff;margin-left:8px}
+.recent-buttons{display:flex;gap:7px;flex-wrap:wrap}
+.recent-alias-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px;max-height:280px;overflow:auto}
+.recent-alias-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #32354a;border-radius:9px;padding:10px;background:#1a1c2c;min-width:0}
+.recent-alias-text{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}
+.recent-alias-address{font-size:12px;color:#e3d8ff}
+.recent-alias-text small{font-size:10px}
+#recent-alias-summary{font-size:12px}
+#mail-recipient-input{width:100%;font-size:14px}
+@media(max-width:750px){.recent-alias-grid{grid-template-columns:1fr}.quick-generate-form button{width:100%}.recent-alias-box{padding:12px}}
+
+.account-quick-generate{margin:0;flex:none}
+.account-quick-button{border-color:#6954ad;color:#dfd3ff;white-space:nowrap}
+@media(max-width:820px){.account-row{flex-wrap:wrap}.account-quick-generate{margin-left:12px}}

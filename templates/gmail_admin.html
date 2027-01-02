@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Gmail Management — Sinchan</title>
-  <link rel="stylesheet" href="/static/gmail_admin.css">
+  <link rel="stylesheet" href="/static/gmail_admin.css?v=inline2">
   <!-- External script is required by this site's script-src 'self' CSP. -->
-  <script defer src="/static/gmail_admin_browser_v1.js"></script>
+  <script defer src="/static/gmail_admin_browser_v2.js"></script>
 </head>
 <body>
 <main class="wrap">
@@ -141,7 +141,7 @@
 
     <section class="panel">
       <h2>Read Netflix emails</h2>
-      <p>Read Verification (6 digits), Sign-in (4 digits), and Household emails. Open a message to see the real email content and links.</p>
+      <p>Read Verification (6 digits), Sign-in (4 digits), and Household emails. Click Search mail to display codes automatically. Open a message only when you need the full email or original links.</p>
       <form id="gmail-search" class="fields">
         <label>Gmail
           <select name="account_id" id="search-account-id" required>
@@ -160,7 +160,7 @@
             <option value="household">Household · Get Code link</option>
           </select>
         </label>
-        <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Search mail</button>
+        <button type="submit" class="primary" {% if not accounts %}disabled{% endif %}>Get latest codes</button>
       </form>
       <div id="search-result" aria-live="polite"></div>
     </section>

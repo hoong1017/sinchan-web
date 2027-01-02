@@ -388,136 +388,215 @@ def callback():
         return render_template('gmail_error.html',error=str(exc)),400
 
 
+# Netflix code access is distinct from Gmail / Google credentials. Admins
+# register hashes for exact recipients; the customer-facing endpoint verifies
+# these hashes before reading a code. No plaintext passwords are stored.
+MANUAL_TAG_RE = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}$')
+
+
+def _netflix_verifier_records(rows, password):
+    """Efficiently derive one KDF key per same-password batch.
+
+    Each unique destination gets a separate address-bound HMAC verifier.
+    If any alias gets an individual password later, it gets a fresh salt.
+    """
+    from gmail_customer_code import derive_password_key, hash_with_key
+    salt = secrets.token_hex(16)
+    key = derive_password_key(password, salt)
+    now = datetime.now(timezone.utc).isoformat()
+    return [{
+        'account_id': r['account_id'], 'alias_id': r.get('alias_id'),
+        'email': r['email'].lower(), 'key_salt': salt,
+        'key_hash': hash_with_key(key, r['email'].lower()),
+        'failed_attempts': 0, 'locked_until': None, 'updated_at': now,
+    } for r in rows]
+
+
+def _netflix_password_input():
+    value = request.form.get('netflix_password', '')
+    if not 1 <= len(value) <= 128 or any(c in value for c in '\r\n'):
+        abort(400, description='Enter a Netflix password between 1 and 128 characters.')
+    return value
+
+
+def _save_netflix_credentials(records):
+    if not records:
+        return
+    db('POST', 'gmail_netflix_credentials', params={'on_conflict': 'email'},
+       payload=records, prefer='resolution=merge-duplicates')
+
+
+@bp.route('/admin/gmail/netflix-password', methods=['POST'])
+def save_netflix_password():
+    """Set/change the Netflix password for either a main Gmail or an alias."""
+    admin_required(); secure_post()
+    aid = request.form.get('account_id', '').strip()
+    account = account_row(aid)
+    target = request.form.get('recipient', '').strip().lower()
+    if not EMAIL_RE.fullmatch(target) or len(target) > 254:
+        abort(400)
+    alias_id = None
+    if target != account['email'].lower():
+        aliases = db('GET', 'gmail_aliases', params={
+            'alias_email': 'eq.' + target, 'account_id': 'eq.' + aid,
+            'select': 'id', 'limit': 1,
+        })
+        if not aliases:
+            abort(404)
+        alias_id = aliases[0]['id']
+    password = _netflix_password_input()
+    records = _netflix_verifier_records([{
+        'account_id': aid, 'alias_id': alias_id, 'email': target,
+    }], password)
+    try:
+        _save_netflix_credentials(records)
+    except (RuntimeError, requests.RequestException):
+        return render_template('gmail_error.html', error='Could not save Netflix password. Run migration 004 first.'), 503
+    return redirect(url_for('gmail_manager.dashboard', password_saved='1', view=aid))
+
+
+@bp.route('/admin/gmail/aliases/manual', methods=['POST'])
+def add_manual_alias():
+    """Register an owner-chosen +tag, rather than a random five-digit one."""
+    admin_required(); secure_post()
+    aid = request.form.get('account_id', '').strip()
+    account = account_row(aid)
+    raw = request.form.get('alias_tag', '').strip()
+    local, domain = account['email'].lower().split('@', 1)
+    if raw.lower().startswith(local + '+') and raw.lower().endswith('@' + domain):
+        tag = raw[len(local) + 1:-(len(domain) + 1)]
+    else:
+        tag = raw.lstrip('+')
+    if not MANUAL_TAG_RE.fullmatch(tag):
+        return render_template('gmail_error.html',
+            error='Enter a valid +tag (letters, numbers, dot, hyphen, underscore; max 40 characters).'), 400
+    address = f'{local}+{tag}@{domain}'.lower()
+    password = _netflix_password_input()
+    existing = db('GET', 'gmail_aliases', params={
+        'alias_email': 'eq.' + address, 'select': 'id', 'limit': 1,
+    })
+    if existing:
+        return render_template('gmail_error.html',
+            error='This alias is already registered. Open its row and use Set Password.'), 409
+    inserted = []
+    try:
+        inserted = db('POST', 'gmail_aliases', payload={
+            'account_id': aid, 'alias_email': address,
+        }, prefer='return=representation')
+        _save_netflix_credentials(_netflix_verifier_records([{
+            'account_id': aid, 'email': address,
+            'alias_id': inserted[0]['id'],
+        }], password))
+    except (RuntimeError, requests.RequestException, IndexError, KeyError):
+        if inserted:
+            try:
+                db('DELETE', 'gmail_aliases', params={'id': 'eq.' + inserted[0]['id']})
+            except (RuntimeError, requests.RequestException):
+                current_app.logger.error('Could not rollback manual alias record')
+        return render_template('gmail_error.html', error='Alias registration failed. Check migration 004 and retry.'), 503
+    return redirect(url_for('gmail_manager.dashboard', manually_added='1', view=aid))
+
+
 @bp.route('/admin/gmail/aliases', methods=['POST'])
 def add_aliases():
-    """Register random, unique five-digit Gmail plus aliases.
-
-    An alias is a routing/address record, not a separately created Google inbox.
-    Database uniqueness is enforced on alias_email. We retry collisions until
-    the requested number of genuinely inserted addresses is reached.
-    """
+    """Register random five-digit plus aliases with an admin-set Netflix password."""
     admin_required(); secure_post()
     aid = request.form.get('account_id', '')
     account = account_row(aid)
+    password = _netflix_password_input()
     try:
         count = int(request.form.get('count', '0'))
     except ValueError:
         abort(400)
-    if count < 1 or count > 200:
+    if not 1 <= count <= 200:
         abort(400)
-
     local, domain = account['email'].rsplit('@', 1)
-    used_in_this_request = set()
-    created = 0
+    attempted = set()
+    created_rows = []
     try:
-        for attempt in range(12):
-            needed = count - created
+        for _ in range(12):
+            needed = count - len(created_rows)
             if needed <= 0:
                 break
             entries = []
             while len(entries) < needed:
-                # 10000..99999: exactly 5 digits, without leading zeroes.
                 number = secrets.randbelow(90000) + 10000
-                alias = f'{local}+{number}@{domain}'.lower()
-                if alias in used_in_this_request:
+                address = f'{local}+{number}@{domain}'.lower()
+                if address in attempted:
                     continue
-                used_in_this_request.add(alias)
-                entries.append({'account_id': aid, 'alias_email': alias})
+                attempted.add(address)
+                entries.append({'account_id': aid, 'alias_email': address})
+            # Ignore duplicates already registered, return actual inserts only.
+            inserted = db('POST', 'gmail_aliases',
+                params={'on_conflict': 'alias_email'}, payload=entries,
+                prefer='resolution=ignore-duplicates,return=representation,missing=default')
+            created_rows.extend(inserted)
+        if len(created_rows) != count:
+            raise RuntimeError('Could not generate requested number of aliases.')
+        _save_netflix_credentials(_netflix_verifier_records([{
+            'account_id': aid, 'email': row['alias_email'],
+            'alias_id': row['id'],
+        } for row in created_rows], password))
+    except (RuntimeError, requests.RequestException, ValueError, KeyError):
+        # Avoid orphan aliases with no customer password if the verifier write
+        # failed; this operation only deletes aliases created in this request.
+        if created_rows:
+            try:
+                ids = [r['id'] for r in created_rows]
+                for n in range(0, len(ids), 100):
+                    db('DELETE', 'gmail_aliases', params={
+                        'id': 'in.(' + ','.join(ids[n:n+100]) + ')'
+                    })
+            except (RuntimeError, requests.RequestException):
+                current_app.logger.error('Could not rollback aliases after credential failure')
+        return render_template('gmail_error.html', error='Could not generate aliases. Check migration 004.'), 503
+    return redirect(url_for('gmail_manager.dashboard', generated=len(created_rows), view=aid))
 
-            # Ignore existing aliases, return only actually inserted records.
-            inserted = db('POST', 'gmail_aliases', params={'on_conflict': 'alias_email'},
-                          payload=entries,
-                          prefer='resolution=ignore-duplicates,return=representation,missing=default')
-            created += len(inserted)
 
-        if created != count:
-            raise RuntimeError(
-                f'Only {created} of {count} aliases could be generated. '
-                'There may be too many existing aliases; please try a smaller batch.'
-            )
-    except (RuntimeError, requests.RequestException) as exc:
-        return render_template('gmail_error.html', error=str(exc)), 400
-    return redirect(url_for('gmail_manager.dashboard', generated=created, view=aid))
+@bp.route('/admin/gmail/aliases/password/batch', methods=['POST'])
+def assign_existing_alias_passwords():
+    """Give older aliases a Netflix password without regenerating them.
 
-
-@bp.route('/admin/gmail/aliases/customer-access', methods=['POST'])
-def issue_customer_access():
-    """Issue or rotate a one-time, high-entropy alias access password.
-
-    Only an authorized administrator may do this. Existing customer password
-    field can then authorize a code lookup without a separate sign-in page.
+    Default mode only fills addresses that have no verifier. Explicit overwrite
+    is required to rotate passwords for all aliases in this Gmail account.
     """
-    admin_required()
-    secure_post()
-    target = request.form.get('alias', '').strip().lower()
-    if len(target) > 254 or not EMAIL_RE.fullmatch(target):
-        abort(400)
+    admin_required(); secure_post()
+    aid = request.form.get('account_id', '').strip()
+    account_row(aid)
+    password = _netflix_password_input()
+    overwrite = request.form.get('overwrite_existing') == '1'
+    changed = 0
     try:
-        rows = db('GET', 'gmail_aliases', params={
-            'alias_email': 'eq.' + target, 'select': 'id,alias_email', 'limit': '1',
-        })
-        if not rows:
-            return render_template('gmail_error.html',
-                error='Register this alias in Gmail Management before issuing customer access.'), 400
-        from gmail_customer_code import issue_access_key
-        password, salt, verifier = issue_access_key()
-        db('POST', 'gmail_alias_access', payload={
-            'alias_id': rows[0]['id'], 'key_salt': salt, 'key_hash': verifier,
-            'updated_at': datetime.now(timezone.utc).isoformat(),
-        }, params={'on_conflict': 'alias_id'}, prefer='resolution=merge-duplicates')
-        response = make_response(render_template('gmail_access_issued.html',
-            alias=target, customer_password=password))
-        response.headers['Cache-Control'] = 'no-store'
-        response.headers['Referrer-Policy'] = 'no-referrer'
-        return response
-    except (RuntimeError, requests.RequestException, KeyError):
+        offset = 0
+        # Maximum 2,000 aliases in one synchronous admin operation. The
+        # operation is idempotent and can be run again for larger inboxes.
+        while offset < 2000:
+            aliases = db('GET', 'gmail_aliases', params={
+                'account_id': 'eq.' + aid, 'select': 'id,alias_email',
+                'order': 'created_at.asc', 'limit': 200, 'offset': offset,
+            })
+            if not aliases:
+                break
+            offset += len(aliases)
+            selected = aliases
+            if not overwrite:
+                email_filter = 'in.(' + ','.join(a['alias_email'] for a in aliases) + ')'
+                current = db('GET', 'gmail_netflix_credentials', params={
+                    'email': email_filter, 'select': 'email', 'limit': 200,
+                })
+                already = {r['email'] for r in current}
+                selected = [a for a in aliases if a['alias_email'] not in already]
+            records = _netflix_verifier_records([{
+                'account_id': aid, 'email': a['alias_email'], 'alias_id': a['id'],
+            } for a in selected], password)
+            _save_netflix_credentials(records)
+            changed += len(selected)
+            if len(aliases) < 200:
+                break
+    except (RuntimeError, requests.RequestException, KeyError, ValueError):
         return render_template('gmail_error.html',
-            error='Could not issue access. Confirm the new database migration was run.'), 503
-
-
-@bp.route('/admin/gmail/aliases/customer-access/batch', methods=['POST'])
-def batch_customer_access():
-    """Issue/rotate passwords for the selected page and download them ONCE.
-
-    No password is stored in plaintext, in a URL, or in a session cookie.
-    """
-    admin_required()
-    secure_post()
-    alias_ids = list(dict.fromkeys(request.form.getlist('alias_ids')))
-    if not 1 <= len(alias_ids) <= 50 or any(
-        not re.fullmatch(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', value)
-        for value in alias_ids
-    ):
-        abort(400)
-    try:
-        rows = db('GET', 'gmail_aliases', params={
-            'id': 'in.(' + ','.join(alias_ids) + ')',
-            'select': 'id,alias_email', 'limit': 50,
-        })
-        if len(rows) != len(alias_ids):
-            abort(400)
-        from gmail_customer_code import issue_access_key
-        issued, inserts = [], []
-        for record in rows:
-            password, salt, verifier = issue_access_key()
-            issued.append((record['alias_email'], password))
-            inserts.append({'alias_id': record['id'], 'key_salt': salt,
-                            'key_hash': verifier, 'updated_at': datetime.now(timezone.utc).isoformat()})
-        db('POST', 'gmail_alias_access', params={'on_conflict': 'alias_id'},
-           payload=inserts, prefer='resolution=merge-duplicates')
-        stream = io.StringIO()
-        writer = csv.writer(stream)
-        writer.writerow(['Alias', 'Customer password (issued once)'])
-        writer.writerows(issued)
-        response = make_response('\ufeff' + stream.getvalue())
-        response.headers['Content-Type'] = 'text/csv; charset=utf-8'
-        response.headers['Content-Disposition'] = 'attachment; filename="gmail-customer-access.csv"'
-        response.headers['Cache-Control'] = 'no-store'
-        response.headers['Referrer-Policy'] = 'no-referrer'
-        return response
-    except (RuntimeError, requests.RequestException, KeyError):
-        return render_template('gmail_error.html',
-            error='Could not issue customer passwords. Confirm the database migration was run.'), 503
+            error='Could not finish the batch password update. Check migration 004.'), 503
+    return redirect(url_for('gmail_manager.dashboard', passwords_assigned=changed, view=aid))
 
 
 @bp.route('/admin/gmail/aliases/delete', methods=['POST'])

@@ -1,10 +1,10 @@
-"""Customer code lookup for *registered* Gmail aliases in the existing Code Center.
+"""Customer code lookup, verifying the actual Netflix password for each
+registered Gmail destination against a server-side salted hash set by the administrator
+for each registered Gmail address.
 
-Never grants mailbox access on the basis of an address alone. The existing
-email/password fields double as a per-alias access credential. Secrets are
-issued in the administrator's Gmail Management screen, verified with PBKDF2,
-and never persisted in plaintext. Unknown addresses use the existing legacy
-provider (handled by api_test_app), with no new tabs or source choices.
+Gmail / Google cannot verify a Netflix password. No Gmail code is released for
+an email that has not been explicitly linked with a trusted Netflix password
+verifier. Original non-managed accounts retain their existing provider path.
 """
 
 from __future__ import annotations
@@ -24,40 +24,51 @@ from gmail_manager import GMAIL_API, db, get_token, google_get
 from gmail_mail_content import find_email_code, household_action, message_kind, parse_mime_payload
 from gmail_household_page import fetch_official_household_code, permitted_netflix_url
 
-# One-time random alias passphrases provide high entropy without users having
-# to sign into Google. The existing page's password input is already present.
+# The original password input is the Netflix account password. The backend
+# compares it with an admin-configured salted verifier.
+# NEVER trust an arbitrary non-empty password as proof of account ownership.
 KDF_ITERATIONS = 260_000
 KDF_NAME = 'sha256'
 ALIAS_EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$')
 VALID_KINDS = {'signin', 'verification', '2'}
 
 
-def issue_access_key() -> tuple[str, str, str]:
-    """Return (one-time customer key, random salt, PBKDF2 verifier)."""
-    secret = 'S' + secrets.token_urlsafe(24)
-    salt = secrets.token_hex(16)
-    return secret, salt, hash_access_key(secret, salt)
-
-
-def hash_access_key(value: str, salt: str) -> str:
+def derive_password_key(value: str, salt: str) -> bytes:
+    """One slow KDF per saved password/group, never store raw passwords."""
+    if not 1 <= len(value) <= 128 or len(salt) != 32:
+        raise ValueError('Invalid password parameters')
     return hashlib.pbkdf2_hmac(KDF_NAME, value.encode('utf-8'),
-                              bytes.fromhex(salt), KDF_ITERATIONS).hex()
+                               bytes.fromhex(salt), KDF_ITERATIONS)
 
 
-def verify_access_key(candidate: str, salt: str, expected: str) -> bool:
+def hash_with_key(key: bytes, address: str) -> str:
+    """Bind the verifier to an exact mailbox recipient (prevents row swapping)."""
+    return hmac.new(key, address.encode('utf-8'), hashlib.sha256).hexdigest()
+
+
+def hash_access_key(value: str, salt: str, address: str) -> str:
+    return hash_with_key(derive_password_key(value, salt), address)
+
+
+def make_access_verifier(password: str, address: str, *, salt=None):
+    salt = salt or secrets.token_hex(16)
+    return salt, hash_access_key(password, salt, address)
+
+
+def verify_access_key(candidate: str, salt: str, expected: str, address: str) -> bool:
     try:
-        if len(candidate) > 1024 or not candidate or len(salt) != 32 or len(expected) != 64:
+        if not 1 <= len(candidate) <= 128 or len(expected) != 64:
             return False
-        actual = hash_access_key(candidate, salt)
-        return hmac.compare_digest(actual, expected)
+        return hmac.compare_digest(hash_access_key(candidate, salt, address), expected)
     except (ValueError, TypeError):
         return False
 
 
 def is_potential_gmail_alias(email: str) -> bool:
-    # Skip a Supabase request entirely for all existing non-Gmail providers.
+    # Parent Gmail addresses can be a Netflix account too; the owner must
+    # explicitly sync the Netflix password verifier for that exact address.
     email = (email or '').strip().lower()
-    return email.rsplit('@', 1)[-1] in ('gmail.com', 'googlemail.com') and '+' in email.split('@', 1)[0]
+    return email.rsplit('@', 1)[-1] in ('gmail.com', 'googlemail.com')
 
 
 def _exact_recipient(message: dict, address: str) -> bool:
@@ -128,11 +139,11 @@ def _latest_gmail_code(account_id: str, alias: str, kind: str):
 
 
 def resolve_for_customer(email: str, password: str, kind: str):
-    """Return (handled_by_gmail, code_or_None, message_or_None).
+    """Return (handled_by_managed_gmail, code_or_None, error_or_None).
 
-    Never fall back to the legacy reader for a registered Gmail alias with
-    an invalid credential. Neither presence nor access status is disclosed
-    beyond the same standard incorrect-credentials wording.
+    Google does not validate Netflix passwords. Only administrator-set hashes
+    may authorize a customer lookup. Unconfigured managed Gmail addresses
+    fail closed and never fall back to the old provider.
     """
     address = (email or '').strip().lower()
     if kind not in VALID_KINDS or not is_potential_gmail_alias(address) or not ALIAS_EMAIL_RE.fullmatch(address):
@@ -140,22 +151,57 @@ def resolve_for_customer(email: str, password: str, kind: str):
     if not os.getenv('SUPABASE_URL') or not os.getenv('SUPABASE_SERVICE_ROLE_KEY'):
         return False, None, None
     try:
-        rows = db('GET', 'gmail_aliases', params={
-            'alias_email': 'eq.' + address, 'select': 'id,account_id', 'limit': 1,
+        account = None
+        alias = None
+        # Main Gmail can also be an exact Netflix recipient.
+        parents = db('GET', 'gmail_accounts', params={
+            'email': 'eq.' + address, 'select': 'id,email', 'limit': 1,
         })
-        if not rows:
-            return False, None, None
-        alias = rows[0]
-        secrets_rows = db('GET', 'gmail_alias_access', params={
-            'alias_id': 'eq.' + alias['id'],
-            'select': 'key_salt,key_hash', 'limit': 1,
+        if parents:
+            account = parents[0]
+        else:
+            aliases = db('GET', 'gmail_aliases', params={
+                'alias_email': 'eq.' + address, 'select': 'id,account_id', 'limit': 1,
+            })
+            if aliases:
+                alias = aliases[0]
+            else:
+                # A +tag of a connected Gmail must not be routed to the legacy
+                # provider simply because it was never registered here.
+                local, sep, domain = address.partition('@')
+                if '+' in local:
+                    base = local.split('+', 1)[0] + '@' + domain
+                    connected = db('GET', 'gmail_accounts', params={
+                        'email': 'eq.' + base, 'select': 'id', 'limit': 1,
+                    })
+                    if connected:
+                        return True, None, 'Incorrect email or password, or account not configured.'
+                return False, None, None
+
+        credential = db('GET', 'gmail_netflix_credentials', params={
+            'email': 'eq.' + address,
+            'select': 'id,account_id,alias_id,key_salt,key_hash', 'limit': 1,
         })
-        if not secrets_rows or not verify_access_key(password, secrets_rows[0]['key_salt'],
-                                                     secrets_rows[0]['key_hash']):
-            return True, None, 'Incorrect email or password. Please check your account details.'
-        code, message = _latest_gmail_code(alias['account_id'], address, kind)
+        if not credential:
+            return True, None, 'Incorrect email or password, or account not configured.'
+        record = credential[0]
+        account_id = account['id'] if account else alias['account_id']
+        if record['account_id'] != account_id:
+            return True, None, 'Incorrect email or password, or account not configured.'
+        if alias and record.get('alias_id') != alias['id']:
+            return True, None, 'Incorrect email or password, or account not configured.'
+        if account and record.get('alias_id') is not None:
+            return True, None, 'Incorrect email or password, or account not configured.'
+
+        correct = verify_access_key(password, record['key_salt'],
+                                    record['key_hash'], address)
+        allowed = db('POST', 'rpc/gmail_netflix_password_gate', payload={
+            'p_credential_id': record['id'], 'p_password_correct': correct,
+        })
+        if allowed is not True:
+            return True, None, 'Incorrect email or password, or temporarily locked. Please retry later.'
+        code, message = _latest_gmail_code(account_id, address, kind)
         return True, code, message
     except (requests.RequestException, RuntimeError, InvalidToken, ValueError, TypeError, KeyError):
-        # Fail closed: never send a registered alias to another source after an
-        # intermittent backend failure or authorization error.
+        # No email access when the database is unavailable. No fallback route.
         return True, None, 'Gmail is temporarily unavailable. Please try again later.'

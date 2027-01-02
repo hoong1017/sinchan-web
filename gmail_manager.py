@@ -32,7 +32,12 @@ def db(method, table, *, params=None, payload=None, prefer=None):
     key = config('SUPABASE_SERVICE_ROLE_KEY')
     if not base or not key:
         raise RuntimeError('Supabase is not configured')
-    headers = {'apikey': key, 'Authorization': 'Bearer ' + key}
+    # Supabase's modern sb_secret_* keys are API keys, not JWTs.
+    # Passing them as Authorization: Bearer causes authorization failures.
+    headers = {'apikey': key}
+    if not key.startswith('sb_secret_'):
+        # Legacy service_role keys are JWTs and can be supplied as Bearer tokens.
+        headers['Authorization'] = 'Bearer ' + key
     if payload is not None:
         headers['Content-Type'] = 'application/json'
     if prefer:

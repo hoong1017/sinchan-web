@@ -12,6 +12,8 @@ from urllib.parse import urlencode, urlsplit
 import requests
 from cryptography.fernet import Fernet, InvalidToken
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
+from gmail_mail_content import (MESSAGE_ID_RE, message_kind, parse_mime_payload,
+                                find_email_code, household_action, copyable_message)
 
 bp = Blueprint('gmail_manager', __name__)
 GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -481,8 +483,55 @@ def search():
         for item in listing.get('messages',[])[:25]:
             info=google_get(GMAIL_API+'/messages/'+item['id'],token,{'format':'metadata','metadataHeaders':['From','To','Subject','Date']})
             heads={h['name'].lower():h['value'] for h in info.get('payload',{}).get('headers',[])}
-            output.append({'date':heads.get('date',''),'from':heads.get('from',''),
+            output.append({'id':item['id'], 'kind':message_kind(heads.get('subject', '')),
+                           'date':heads.get('date',''),'from':heads.get('from',''),
                            'to':heads.get('to',''),'subject':heads.get('subject','')})
         return jsonify({'messages':output, 'account':account['email']})
     except (RuntimeError,requests.RequestException,InvalidToken) as exc:
         return jsonify({'error':str(exc)}),502
+
+
+@bp.route('/admin/gmail/message', methods=['GET'])
+def read_message():
+    """Read one authorized Gmail message. Admin-only; never a public code API.
+
+    The browser gets a safe HTML preview plus each original clickable HTTP(S)
+    link (including Household Get Code). We never follow links server-side.
+    """
+    admin_required()
+    aid = request.args.get('account_id', '').strip()
+    message_id = request.args.get('message_id', '').strip()
+    if not MESSAGE_ID_RE.fullmatch(message_id):
+        abort(400)
+    account_row(aid)
+    try:
+        token = get_token(aid)
+        info = google_get(GMAIL_API + '/messages/' + message_id, token, {'format': 'full'})
+        payload = info.get('payload', {})
+        headers = {h['name'].lower(): h['value'] for h in payload.get('headers', [])}
+        subject = headers.get('subject', '')
+        kind = message_kind(subject)
+        content = parse_mime_payload(payload)
+        # Prefer the real HTML email body if present. Gmail's auto-generated
+        # preview can differ from the latest code inside the actual message.
+        code = find_email_code(kind, content.get('html_text') or content['text'])
+        action = household_action(content['links'], kind)
+        result = jsonify({
+            'account': aid, 'id': message_id,
+            'subject': subject, 'kind': kind,
+            'from': headers.get('from', ''),
+            'to': headers.get('to', ''),
+            'date': headers.get('date', ''),
+            'body_text': content['text'], 'safe_html': content['html'],
+            'links': content['links'], 'code': code,
+            'household_action': action,
+            'copy_text': copyable_message(subject, headers.get('from', ''),
+                             headers.get('to', ''), headers.get('date', ''),
+                             content['text'], content['links']),
+        })
+        result.headers['Cache-Control'] = 'private, no-store, max-age=0'
+        result.headers['X-Content-Type-Options'] = 'nosniff'
+        return result
+    except (RuntimeError, requests.RequestException, InvalidToken, KeyError) as exc:
+        # Do not expose OAuth tokens or link-query secrets in server logs.
+        return jsonify({'error': str(exc)}), 502

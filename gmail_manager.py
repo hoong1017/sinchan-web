@@ -347,6 +347,36 @@ def list_aliases():
         return jsonify({'error': str(exc)}), 502
 
 
+@bp.route('/admin/gmail/aliases/recent', methods=['GET'])
+def recent_aliases():
+    """Private 30-minute creation history for the alias browser.
+
+    This never deletes an alias. Older rows simply stop appearing in the
+    Recent section. The list is fetched fresh (no cached credentials).
+    """
+    admin_required()
+    aid = request.args.get('account_id', '').strip()
+    if aid:
+        account_row(aid)
+    since = datetime.fromtimestamp(time.time() - 30 * 60, timezone.utc)
+    params = {
+        'select': 'alias_email,account_id,created_at',
+        'created_at': 'gte.' + since.isoformat(),
+        'order': 'created_at.desc',
+        'limit': '101',
+    }
+    if aid:
+        params['account_id'] = 'eq.' + aid
+    try:
+        rows = db('GET', 'gmail_aliases', params=params)
+        response = jsonify({'aliases': rows[:100], 'truncated': len(rows) > 100})
+        response.headers['Cache-Control'] = 'private, no-store, max-age=0'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response
+    except (RuntimeError, requests.RequestException, ValueError):
+        return jsonify({'error': 'Unable to fetch recent aliases.'}), 502
+
+
 @bp.route('/admin/gmail/aliases/options', methods=['GET'])
 def alias_options():
     """Lightweight choices for the private Read emails recipient dropdown.
@@ -761,33 +791,76 @@ def delete_aliases():
     return redirect(url_for('gmail_manager.dashboard', deleted=deleted, view=view))
 
 
-@bp.route('/admin/gmail/search',methods=['GET'])
+@bp.route('/admin/gmail/search', methods=['GET'])
 def search():
+    """Private mailbox search by complete main Gmail address or saved alias.
+
+    The administrator types one address; its parent connected Gmail is resolved
+    server-side. A previous account_id/alias request format remains accepted.
+    Return at most the ten newest Gmail messages, in true received-time order.
+    """
     admin_required()
-    aid=request.args.get('account_id','')
-    account=account_row(aid)
-    address=request.args.get('alias','').lower().strip()
-    if address and (not EMAIL_RE.fullmatch(address) or len(address)>254):
-        abort(400)
-    if address:
-        existing=db('GET','gmail_aliases',params={'account_id':'eq.'+aid,'alias_email':'eq.'+address,'select':'id'})
-        if not existing and address!=account['email']:
-            abort(403)
+    typed = request.args.get('email', '').strip().lower()
+    aid = request.args.get('account_id', '').strip()
+    address = typed or request.args.get('alias', '').strip().lower()
+    if address and (not EMAIL_RE.fullmatch(address) or len(address) > 254):
+        return jsonify({'error': 'Enter a valid complete Gmail or alias address.'}), 400
+    if typed:
+        # Resolve an exact main Gmail first; otherwise resolve a saved alias.
+        matched = db('GET', 'gmail_accounts', params={
+            'email': 'eq.' + typed, 'select': 'id,email,status', 'limit': 1,
+        })
+        if matched:
+            account = matched[0]
+        else:
+            aliases = db('GET', 'gmail_aliases', params={
+                'alias_email': 'eq.' + typed, 'select': 'account_id', 'limit': 1,
+            })
+            if not aliases:
+                return jsonify({'error': 'This email is not a connected main Gmail or registered alias.'}), 404
+            account = account_row(aliases[0]['account_id'])
+        aid = account['id']
+    else:
+        if not aid:
+            return jsonify({'error': 'Type a main Gmail or alias address.'}), 400
+        account = account_row(aid)
+        if address and address != account['email']:
+            registered = db('GET', 'gmail_aliases', params={
+                'account_id': 'eq.' + aid,
+                'alias_email': 'eq.' + address, 'select': 'id', 'limit': 1,
+            })
+            if not registered:
+                return jsonify({'error': 'Alias not registered under this Gmail.'}), 403
     try:
-        token=get_token(aid)
-        # 'to:' matches a recipient for plus aliases; metadata only, not email bodies.
-        query={'maxResults':25,'q':('to:'+address if address else 'newer_than:7d')}
-        listing=google_get(GMAIL_API+'/messages',token,query)
-        output=[]
-        for item in listing.get('messages',[])[:25]:
-            info=google_get(GMAIL_API+'/messages/'+item['id'],token,{'format':'metadata','metadataHeaders':['From','To','Subject','Date']})
-            heads={h['name'].lower():h['value'] for h in info.get('payload',{}).get('headers',[])}
-            output.append({'id':item['id'], 'kind':message_kind(heads.get('subject', '')),
-                           'date':heads.get('date',''),'from':heads.get('from',''),
-                           'to':heads.get('to',''),'subject':heads.get('subject','')})
-        return jsonify({'messages':output, 'account':account['email']})
-    except (RuntimeError,requests.RequestException,InvalidToken) as exc:
-        return jsonify({'error':str(exc)}),502
+        token = get_token(aid)
+        # A literal recipient uses Gmail's to: query. Admin-only, not public.
+        query = {'maxResults': 10, 'q': 'to:' + address if address else 'newer_than:7d'}
+        listing = google_get(GMAIL_API + '/messages', token, query)
+        output = []
+        for item in listing.get('messages', [])[:10]:
+            info = google_get(GMAIL_API + '/messages/' + item['id'], token, {
+                'format': 'metadata',
+                'metadataHeaders': ['From', 'To', 'Subject', 'Date'],
+            })
+            heads = {h['name'].lower(): h['value'] for h in info.get('payload', {}).get('headers', [])}
+            try:
+                received_ms = int(info.get('internalDate') or 0)
+            except (TypeError, ValueError):
+                received_ms = 0
+            output.append({
+                'id': item['id'], 'kind': message_kind(heads.get('subject', '')),
+                'date': heads.get('date', ''), 'from': heads.get('from', ''),
+                'to': heads.get('to', ''), 'subject': heads.get('subject', ''),
+                'received_at_ms': received_ms,
+            })
+        # No sorting by code type. Newest actual email always comes first.
+        output.sort(key=lambda r: r['received_at_ms'], reverse=True)
+        response = jsonify({'messages': output[:10], 'account': account['email'],
+                            'account_id': aid, 'recipient': address})
+        response.headers['Cache-Control'] = 'private, no-store, max-age=0'
+        return response
+    except (RuntimeError, requests.RequestException, InvalidToken) as exc:
+        return jsonify({'error': str(exc)}), 502
 
 
 @bp.route('/admin/gmail/message', methods=['GET'])
